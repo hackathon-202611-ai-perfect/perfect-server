@@ -4,17 +4,21 @@ import {
   DEFAULT_APPEARANCE,
   INVISIBLE_CHARS,
   NICKNAME_MAX,
-  type Accessory,
   type Appearance,
   type Direction,
+  type EyeAccessory,
   type HairStyle,
+  type HeadAccessory,
   type MovePayload,
+  type NeckAccessory,
   type ZoneKind,
 } from '@office/shared';
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 const HAIR_STYLES: readonly HairStyle[] = ['short', 'long', 'bob', 'spiky', 'bald', 'twintail', 'afro', 'mohawk'];
-const ACCESSORIES: readonly Accessory[] = ['none', 'glasses', 'headset', 'cap', 'crown', 'bunny', 'halo', 'devil'];
+const EYE_ACCESSORIES: readonly EyeAccessory[] = ['none', 'glasses', 'sunglasses', 'monocle', 'sparkling_eyes'];
+const HEAD_ACCESSORIES: readonly HeadAccessory[] = ['none', 'headset', 'cap', 'crown', 'bunny', 'halo', 'devil'];
+const NECK_ACCESSORIES: readonly NeckAccessory[] = ['none', 'necklace', 'diamond_necklace', 'gold_necklace'];
 const DIRECTIONS: readonly Direction[] = ['down', 'left', 'right', 'up'];
 
 const hexOr = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_RE.test(v) ? v : fallback);
@@ -30,7 +34,9 @@ export function sanitizeAppearance(input: unknown): Appearance {
     hairColor: hexOr(a.hairColor, d.hairColor),
     top: hexOr(a.top, d.top),
     bottom: hexOr(a.bottom, d.bottom),
-    accessory: oneOf(a.accessory, ACCESSORIES, d.accessory),
+    eyeAccessory: oneOf(a.eyeAccessory, EYE_ACCESSORIES, d.eyeAccessory),
+    headAccessory: oneOf(a.headAccessory, HEAD_ACCESSORIES, d.headAccessory),
+    neckAccessory: oneOf(a.neckAccessory, NECK_ACCESSORIES, d.neckAccessory),
     shoeColor: hexOr(a.shoeColor, d.shoeColor ?? '#2a2433'),
   };
 }
@@ -53,7 +59,7 @@ export function parseMove(input: unknown): MovePayload | null {
   return { x: p.x, y: p.y, dir: p.dir as Direction, moving: p.moving === true };
 }
 
-/** 구역 값 검증. 허용: 'meeting' | 'desk' | null. 잘못되면 undefined */
+/** 구역 값 검증. 허용: 'meeting' | 'desk' | 'restroom' | null. 잘못되면 undefined */
 export function parseZone(input: unknown): ZoneKind | undefined {
-  return input === 'meeting' || input === 'desk' || input === null ? input : undefined;
+  return input === 'meeting' || input === 'desk' || input === 'restroom' || input === null ? input : undefined;
 }
