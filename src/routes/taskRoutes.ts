@@ -3,7 +3,8 @@ import { Router, type Request, type Response } from 'express';
 import type { Server } from 'socket.io';
 import { supabase } from '../instruct/supabaseClient.ts';
 import { decomposeInstruction } from '../services/claudeInstructService.ts';
-import type { AssignRequest, AssignResult, InstructRequest, Member, SavedTask, TaskDraft } from '../types/task.ts';
+import { canAssign, getRoleLevel } from '../utils/roleAuth.ts';
+import type { AssignRequest, AssignResult, InstructRequest, Member, MemberRole, SavedTask, TaskDraft } from '../types/task.ts';
 
 function todayKST(): string {
   return new Intl.DateTimeFormat('ko-KR', {
@@ -28,8 +29,24 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // 팀원 목록 + 현재 미완료 태스크 수 조회
-  const { data: members, error: memberErr } = await supabase
+  // 지시자 직급 조회 + member 차단
+  const { data: author, error: authorErr } = await supabase
+    .from('members')
+    .select('id, name, role')
+    .eq('id', authorId)
+    .single();
+
+  if (authorErr || !author) {
+    res.status(400).json({ error: '지시자 정보를 찾을 수 없습니다' });
+    return;
+  }
+  if (author.role === 'member') {
+    res.status(403).json({ error: '팀원(member) 직급은 업무를 지시할 수 없습니다' });
+    return;
+  }
+
+  // 전체 팀원 목록 조회 → 지시자보다 직급이 낮은 팀원만 필터링
+  const { data: allMembers, error: memberErr } = await supabase
     .from('members')
     .select('id, name, role, team_id, desk_position');
 
@@ -38,8 +55,11 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
     res.status(500).json({ error: `팀원 조회 실패: ${memberErr.message}` });
     return;
   }
-  if (!members || members.length === 0) {
-    res.status(400).json({ error: '등록된 팀원이 없습니다' });
+
+  const lowerMembers = (allMembers ?? []).filter((m) => canAssign(author.role as MemberRole, m.role as MemberRole));
+
+  if (lowerMembers.length === 0) {
+    res.status(400).json({ error: '배정 가능한 하위 팀원이 없습니다' });
     return;
   }
 
@@ -60,7 +80,7 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
     }
   }
 
-  const enrichedMembers: Member[] = (members as Omit<Member, 'currentTaskCount'>[]).map((m) => ({
+  const enrichedMembers: Member[] = (lowerMembers as Omit<Member, 'currentTaskCount'>[]).map((m) => ({
     ...m,
     currentTaskCount: countMap.get(m.id) ?? 0,
   }));
@@ -98,12 +118,46 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
     return;
   }
 
-  // 지시자 이름 조회
-  const { data: author } = await supabase
+  // 지시자 직급 재조회 + RBAC 재검증
+  const { data: author, error: authorErr } = await supabase
     .from('members')
-    .select('name, desk_position')
+    .select('name, role, desk_position')
     .eq('id', authorId)
     .single();
+
+  if (authorErr || !author) {
+    res.status(400).json({ error: '지시자 정보를 찾을 수 없습니다' });
+    return;
+  }
+  if (author.role === 'member') {
+    res.status(403).json({ error: '팀원(member) 직급은 업무를 지시할 수 없습니다' });
+    return;
+  }
+
+  // 모든 assigneeId의 직급 조회
+  const assigneeIds = [...new Set((tasks as TaskDraft[]).map((t) => t.assigneeId).filter((id): id is string => !!id))];
+  if (assigneeIds.length > 0) {
+    const { data: assignees, error: assigneeErr } = await supabase
+      .from('members')
+      .select('id, role')
+      .in('id', assigneeIds);
+
+    if (assigneeErr) {
+      res.status(500).json({ error: `담당자 조회 실패: ${assigneeErr.message}` });
+      return;
+    }
+
+    const roleMap = new Map<string, string>((assignees ?? []).map((m) => [m.id, m.role]));
+    const forbidden = assigneeIds.find((id) => {
+      const targetRole = roleMap.get(id) ?? 'member';
+      return getRoleLevel(author.role) <= getRoleLevel(targetRole);
+    });
+
+    if (forbidden) {
+      res.status(403).json({ error: '지시자보다 직급이 높거나 동일한 대상자에게는 배정할 수 없습니다' });
+      return;
+    }
+  }
 
   // instructions 저장
   const { data: instruction, error: instrErr } = await supabase
@@ -150,11 +204,11 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
   if (evtErr) console.warn('[taskRoutes] events 기록 오류 (무시):', evtErr.message);
 
   // 담당자별 desk_position 조회
-  const assigneeIds = [...new Set((saved as SavedTask[]).map((t) => t.assignee_id).filter(Boolean))];
+  const savedAssigneeIds = [...new Set((saved as SavedTask[]).map((t) => t.assignee_id).filter(Boolean))];
   const { data: deskData } = await supabase
     .from('members')
     .select('id, desk_position')
-    .in('id', assigneeIds as string[]);
+    .in('id', savedAssigneeIds as string[]);
 
   const deskMap = new Map<string, unknown>();
   for (const row of deskData ?? []) deskMap.set(row.id, row.desk_position);

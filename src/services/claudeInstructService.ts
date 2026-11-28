@@ -60,22 +60,23 @@ function parseTaskDrafts(raw: string): TaskDraft[] {
 
 function buildSystemPrompt(members: Member[], todayKST: string): string {
   const memberList = members
-    .map((m) => `- id: ${m.id}, 이름: ${m.name}, 역할: ${m.role}, 현재 미완료 업무: ${m.currentTaskCount}개`)
+    .map((m) => `- id: ${m.id}, 이름: ${m.name}, 직급: ${m.role}, 현재 미완료 업무: ${m.currentTaskCount}개`)
     .join('\n');
 
   return `당신은 업무 지시를 체크리스트로 분해하는 AI 어시스턴트입니다.
 오늘 날짜(KST): ${todayKST}
 
-팀원 목록:
+배정 가능한 하위 팀원 목록 (이 목록에 있는 사람에게만 배정 가능):
 ${memberList}
 
 규칙:
-1. 담당자가 불분명하면 역할 기반으로 추천하고 needs_confirm을 true로 설정.
-2. 마감일이 명시되지 않았어도 문맥상 긴급도를 추론해 priority와 due를 결정.
-3. done_criteria는 화면 공유 시 AI가 시각적으로 완료 여부를 판정할 수 있는 구체적 기준으로 작성.
-4. attachedFiles는 첨부파일 목록 중 해당 업무와 연관된 파일명만 매핑.
-5. 배정된 팀원의 currentTaskCount가 3개 이상이면 workload_warning에 경고 문구와 여유 있는 팀원 추천을 작성. 그렇지 않으면 null.
-6. 반드시 순수 JSON 배열만 출력. 설명, 마크다운, 코드블록 금지.
+1. 위 목록에 없는 사람(상위 직급자 포함)에게는 절대 배정하지 않는다. 목록에 없는 사람이 언급되면 assigneeId를 null로, needs_confirm을 true로 설정.
+2. 담당자가 불분명하면 직급·역할 기반으로 추천하고 needs_confirm을 true로 설정.
+3. 마감일이 명시되지 않았어도 문맥상 긴급도를 추론해 priority와 due를 결정.
+4. done_criteria는 화면 공유 시 AI가 시각적으로 완료 여부를 판정할 수 있는 구체적 기준으로 작성.
+5. attachedFiles는 첨부파일 목록 중 해당 업무와 연관된 파일명만 매핑.
+6. 배정된 팀원의 currentTaskCount가 3개 이상이면 workload_warning에 경고 문구와 여유 있는 팀원 추천을 작성. 그렇지 않으면 null.
+7. 반드시 순수 JSON 배열만 출력. 설명, 마크다운, 코드블록 금지.
 
 출력 스키마(배열):
 [{

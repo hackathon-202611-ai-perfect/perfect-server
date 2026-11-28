@@ -1,9 +1,11 @@
 // 업무지시 체크리스트 도메인 타입
 
+export type MemberRole = 'admin' | 'lead' | 'member';
+
 export interface Member {
   id: string;
   name: string;
-  role: string;
+  role: MemberRole;
   team_id: string;
   desk_position: unknown;
   currentTaskCount: number;
