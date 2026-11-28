@@ -38,3 +38,9 @@ export const CHAT_RECENT_COUNT = 50;
 
 /** GET /api/maps/:id/messages 의 limit 최댓값 */
 export const CHAT_HISTORY_MAX_LIMIT = 100;
+
+/** LiveKit 토큰 유효 시간(초). 회의 세션 최대 길이 */
+export const MEETING_TOKEN_TTL_S = 600; // 10분
+
+/** meeting:token 빈도 제한: 소켓당 최소 간격(ms). 이보다 잦으면 무시 */
+export const MEETING_TOKEN_RATE_LIMIT_MS = 1000;
