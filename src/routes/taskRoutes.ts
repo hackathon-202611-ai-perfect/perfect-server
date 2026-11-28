@@ -1,7 +1,7 @@
 // 업무지시 체크리스트 라우터: POST /api/instruct, POST /api/tasks/assign
 import { Router, type Request, type Response } from 'express';
 import type { Server } from 'socket.io';
-import { supabase } from '../instruct/supabaseClient.ts';
+import { pool } from '../db/client.ts';
 import { decomposeInstruction } from '../services/claudeInstructService.ts';
 import type { AssignRequest, AssignResult, InstructRequest, Member, SavedTask, TaskDraft } from '../types/task.ts';
 
@@ -17,7 +17,6 @@ function todayKST(): string {
 // ── POST /api/instruct ─────────────────────────────────────
 
 async function handleInstruct(req: Request, res: Response): Promise<void> {
-  if (!supabase) { res.status(503).json({ error: 'Supabase 미설정 — 업무지시 기능 비활성' }); return; }
   const { authorId, text, attachedFileNames } = req.body as Partial<InstructRequest>;
 
   if (!authorId || typeof authorId !== 'string') {
@@ -29,44 +28,32 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
     return;
   }
 
-  // 팀원 목록 + 현재 미완료 태스크 수 조회
-  const { data: members, error: memberErr } = await supabase
-    .from('members')
-    .select('id, name, role, team_id, desk_position');
-
-  if (memberErr) {
-    console.error('[taskRoutes] 팀원 조회 오류:', memberErr);
-    res.status(500).json({ error: `팀원 조회 실패: ${memberErr.message}` });
-    return;
-  }
-  if (!members || members.length === 0) {
-    res.status(400).json({ error: '등록된 팀원이 없습니다' });
-    return;
-  }
-
-  // 팀원별 미완료 태스크 수 집계
-  const { data: taskCounts, error: countErr } = await supabase
-    .from('tasks')
-    .select('assignee_id')
-    .neq('status', 'DONE');
-
-  if (countErr) {
-    console.error('[taskRoutes] 태스크 수 조회 오류:', countErr);
-  }
-
-  const countMap = new Map<string, number>();
-  for (const row of taskCounts ?? []) {
-    if (row.assignee_id) {
-      countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
-    }
-  }
-
-  const enrichedMembers: Member[] = (members as Omit<Member, 'currentTaskCount'>[]).map((m) => ({
-    ...m,
-    currentTaskCount: countMap.get(m.id) ?? 0,
-  }));
-
   try {
+    const { rows: members } = await pool.query<{ id: string; name: string; role: string; team_id: string; desk_position: unknown }>(
+      'SELECT id, name, role, team_id, desk_position FROM members',
+    );
+
+    if (members.length === 0) {
+      res.status(400).json({ error: '등록된 팀원이 없습니다' });
+      return;
+    }
+
+    const { rows: taskCounts } = await pool.query<{ assignee_id: string }>(
+      "SELECT assignee_id FROM tasks WHERE status != 'DONE'",
+    );
+
+    const countMap = new Map<string, number>();
+    for (const row of taskCounts) {
+      if (row.assignee_id) {
+        countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
+      }
+    }
+
+    const enrichedMembers: Member[] = members.map((m) => ({
+      ...m,
+      currentTaskCount: countMap.get(m.id) ?? 0,
+    }));
+
     const drafts = await decomposeInstruction(
       enrichedMembers,
       todayKST(),
@@ -76,7 +63,7 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
     res.json(drafts);
   } catch (err) {
     const message = err instanceof Error ? err.message : '알 수 없는 오류';
-    console.error('[taskRoutes] Claude 호출 오류:', err);
+    console.error('[taskRoutes] POST /api/instruct 오류:', err);
     res.status(500).json({ error: message });
   }
 }
@@ -84,7 +71,6 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
 // ── POST /api/tasks/assign ─────────────────────────────────
 
 async function handleAssign(req: Request, res: Response, io: Server): Promise<void> {
-  if (!supabase) { res.status(503).json({ error: 'Supabase 미설정 — 업무지시 기능 비활성' }); return; }
   const { authorId, instructionText, tasks } = req.body as Partial<AssignRequest>;
 
   if (!authorId || typeof authorId !== 'string') {
@@ -100,76 +86,66 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
     return;
   }
 
-  // 지시자 이름 조회
-  const { data: author } = await supabase
-    .from('members')
-    .select('name, desk_position')
-    .eq('id', authorId)
-    .single();
+  try {
+    const { rows: authorRows } = await pool.query<{ name: string; desk_position: unknown }>(
+      'SELECT name, desk_position FROM members WHERE id = $1',
+      [authorId],
+    );
+    const author = authorRows[0] ?? null;
 
-  // instructions 저장
-  const { data: instruction, error: instrErr } = await supabase
-    .from('instructions')
-    .insert({ author_id: authorId, text: instructionText, source: 'manual' })
-    .select('id')
-    .single();
+    const { rows: instrRows } = await pool.query<{ id: string }>(
+      "INSERT INTO instructions (author_id, text, source) VALUES ($1, $2, 'manual') RETURNING id",
+      [authorId, instructionText],
+    );
+    const instruction = instrRows[0];
+    if (!instruction) {
+      res.status(500).json({ error: '지시 저장 실패' });
+      return;
+    }
 
-  if (instrErr || !instruction) {
-    console.error('[taskRoutes] instruction 저장 오류:', instrErr);
-    res.status(500).json({ error: `지시 저장 실패: ${instrErr?.message ?? '알 수 없는 오류'}` });
-    return;
+    const saved: SavedTask[] = [];
+    for (const t of tasks as TaskDraft[]) {
+      const { rows } = await pool.query<SavedTask>(
+        `INSERT INTO tasks (instruction_id, assignee_id, title, priority, done_criteria, due, status)
+         VALUES ($1, $2, $3, $4, $5, $6, 'TODO')
+         RETURNING id, instruction_id, assignee_id, title, priority, done_criteria, due, status, created_at`,
+        [instruction.id, t.assigneeId, t.title, t.priority ?? 'MEDIUM', t.done_criteria, t.due],
+      );
+      if (rows[0]) saved.push(rows[0]);
+    }
+
+    const eventRows = saved.map((t) => [t.assignee_id, 'task_assigned', JSON.stringify({ task_id: t.id, instruction_id: instruction.id, assigned_by: authorId })]);
+    for (const [memberId, type, payload] of eventRows) {
+      await pool.query(
+        'INSERT INTO events (member_id, type, payload) VALUES ($1, $2, $3)',
+        [memberId, type, payload],
+      ).catch((err) => console.warn('[taskRoutes] events 기록 오류 (무시):', (err as Error).message));
+    }
+
+    const assigneeIds = [...new Set(saved.map((t) => t.assignee_id).filter(Boolean))];
+    const deskMap = new Map<string, unknown>();
+    if (assigneeIds.length > 0) {
+      const placeholders = assigneeIds.map((_, i) => `$${i + 1}`).join(', ');
+      const { rows: deskData } = await pool.query<{ id: string; desk_position: unknown }>(
+        `SELECT id, desk_position FROM members WHERE id IN (${placeholders})`,
+        assigneeIds,
+      );
+      for (const row of deskData) deskMap.set(row.id, row.desk_position);
+    }
+
+    const result: AssignResult = { instruction_id: instruction.id, tasks: saved };
+    io.emit('task:assigned', {
+      ...result,
+      authorName: author?.name ?? authorId,
+      deskPositions: Object.fromEntries(deskMap),
+    });
+
+    res.status(201).json(result);
+  } catch (err) {
+    const message = err instanceof Error ? err.message : '알 수 없는 오류';
+    console.error('[taskRoutes] POST /api/tasks/assign 오류:', err);
+    res.status(500).json({ error: message });
   }
-
-  // tasks 저장
-  const rows = (tasks as TaskDraft[]).map((t) => ({
-    instruction_id: instruction.id,
-    assignee_id: t.assigneeId,
-    title: t.title,
-    priority: t.priority ?? 'MEDIUM',
-    done_criteria: t.done_criteria,
-    due: t.due,
-    status: 'TODO' as const,
-  }));
-
-  const { data: saved, error: taskErr } = await supabase
-    .from('tasks')
-    .insert(rows)
-    .select('id, instruction_id, assignee_id, title, priority, done_criteria, due, status, created_at');
-
-  if (taskErr || !saved) {
-    console.error('[taskRoutes] tasks 저장 오류:', taskErr);
-    res.status(500).json({ error: `태스크 저장 실패: ${taskErr?.message ?? '알 수 없는 오류'}` });
-    return;
-  }
-
-  // events 로그
-  const eventRows = (saved as SavedTask[]).map((t) => ({
-    member_id: t.assignee_id,
-    type: 'task_assigned',
-    payload: { task_id: t.id, instruction_id: instruction.id, assigned_by: authorId },
-  }));
-  const { error: evtErr } = await supabase.from('events').insert(eventRows);
-  if (evtErr) console.warn('[taskRoutes] events 기록 오류 (무시):', evtErr.message);
-
-  // 담당자별 desk_position 조회
-  const assigneeIds = [...new Set((saved as SavedTask[]).map((t) => t.assignee_id).filter(Boolean))];
-  const { data: deskData } = await supabase
-    .from('members')
-    .select('id, desk_position')
-    .in('id', assigneeIds as string[]);
-
-  const deskMap = new Map<string, unknown>();
-  for (const row of deskData ?? []) deskMap.set(row.id, row.desk_position);
-
-  // task:assigned 브로드캐스트
-  const result: AssignResult = { instruction_id: instruction.id, tasks: saved as SavedTask[] };
-  io.emit('task:assigned', {
-    ...result,
-    authorName: author?.name ?? authorId,
-    deskPositions: Object.fromEntries(deskMap),
-  });
-
-  res.status(201).json(result);
 }
 
 // ── 라우터 조립 ────────────────────────────────────────────

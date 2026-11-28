@@ -18,3 +18,43 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 CREATE INDEX IF NOT EXISTS idx_messages_map_id ON messages(map_id, created_at DESC);
+
+-- 업무지시 체크리스트 관련 테이블
+CREATE TABLE IF NOT EXISTS members (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name VARCHAR(50) NOT NULL,
+  role VARCHAR(50) NOT NULL DEFAULT '',
+  team_id VARCHAR(50) NOT NULL DEFAULT '',
+  desk_position JSONB,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS instructions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  author_id VARCHAR(255) NOT NULL,
+  text TEXT NOT NULL,
+  source VARCHAR(20) NOT NULL DEFAULT 'manual',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS tasks (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  instruction_id UUID REFERENCES instructions(id),
+  assignee_id UUID REFERENCES members(id),
+  title TEXT NOT NULL,
+  priority VARCHAR(10) NOT NULL DEFAULT 'MEDIUM',
+  done_criteria TEXT NOT NULL DEFAULT '',
+  due DATE,
+  status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
+
+CREATE TABLE IF NOT EXISTS events (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  member_id UUID REFERENCES members(id),
+  type VARCHAR(50) NOT NULL,
+  payload JSONB NOT NULL DEFAULT '{}',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
