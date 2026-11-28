@@ -48,7 +48,7 @@ async function handleGetMyTasks(req: Request, res: Response): Promise<void> {
   try {
     const { rows } = await pool.query<SavedTask & { authorName: string | null }>(
       `SELECT t.id, t.instruction_id, t.assignee_id, t.title, t.priority,
-              t.done_criteria, t.due, t.status, t.created_at,
+              t.done_criteria, t.due, t.status, t.attached_files AS "attachedFiles", t.created_at,
               m.name AS "authorName"
        FROM tasks t
        LEFT JOIN instructions i ON t.instruction_id = i.id
@@ -201,10 +201,12 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
     const saved: SavedTask[] = [];
     for (const t of tasks as TaskDraft[]) {
       const { rows } = await pool.query<SavedTask>(
-        `INSERT INTO tasks (instruction_id, assignee_id, title, priority, done_criteria, due, status)
-         VALUES ($1, $2, $3, $4, $5, $6, 'TODO')
-         RETURNING id, instruction_id, assignee_id, title, priority, done_criteria, due, status, created_at`,
-        [instruction.id, t.assigneeId, t.title, t.priority ?? 'MEDIUM', t.done_criteria, t.due],
+        `INSERT INTO tasks (instruction_id, assignee_id, title, priority, done_criteria, due, status, attached_files)
+         VALUES ($1, $2, $3, $4, $5, $6, 'TODO', $7)
+         RETURNING id, instruction_id, assignee_id, title, priority, done_criteria, due, status,
+                   attached_files AS "attachedFiles", created_at`,
+        [instruction.id, t.assigneeId, t.title, t.priority ?? 'MEDIUM', t.done_criteria, t.due,
+         t.attachedFiles ?? []],
       );
       if (rows[0]) saved.push(rows[0]);
     }

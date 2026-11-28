@@ -43,6 +43,7 @@ export interface SavedTask {
   done_criteria: string;
   due: string | null;
   status: TaskStatus;
+  attachedFiles?: string[];
   created_at: string;
 }
 
