@@ -17,6 +17,7 @@ function todayKST(): string {
 // ── POST /api/instruct ─────────────────────────────────────
 
 async function handleInstruct(req: Request, res: Response): Promise<void> {
+  if (!supabase) { res.status(503).json({ error: 'Supabase 미설정 — 업무지시 기능 비활성' }); return; }
   const { authorId, text, attachedFileNames } = req.body as Partial<InstructRequest>;
 
   if (!authorId || typeof authorId !== 'string') {
@@ -83,6 +84,7 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
 // ── POST /api/tasks/assign ─────────────────────────────────
 
 async function handleAssign(req: Request, res: Response, io: Server): Promise<void> {
+  if (!supabase) { res.status(503).json({ error: 'Supabase 미설정 — 업무지시 기능 비활성' }); return; }
   const { authorId, instructionText, tasks } = req.body as Partial<AssignRequest>;
 
   if (!authorId || typeof authorId !== 'string') {

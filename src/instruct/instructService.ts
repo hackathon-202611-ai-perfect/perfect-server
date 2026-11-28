@@ -13,6 +13,7 @@ function todayKST(): string {
 }
 
 export async function createDraft(req: InstructRequest): Promise<TaskDraft[]> {
+  if (!supabase) throw new Error('Supabase 미설정 — 업무지시 기능을 사용할 수 없습니다');
   const { data: members, error } = await supabase
     .from('members')
     .select('id, name, role, team_id, desk_position');
@@ -29,6 +30,7 @@ export async function createDraft(req: InstructRequest): Promise<TaskDraft[]> {
 }
 
 export async function assignTasks(req: AssignRequest): Promise<SavedTask[]> {
+  if (!supabase) throw new Error('Supabase 미설정 — 업무지시 기능을 사용할 수 없습니다');
   // instructions 삽입
   const { data: instruction, error: instrErr } = await supabase
     .from('instructions')
