@@ -174,6 +174,17 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
       }),
     );
 
+    socket.on(
+      'player:sit',
+      guard('player:sit', (raw: unknown) => {
+        const cur = playerOf(socket);
+        if (!cur || typeof raw !== 'boolean') return;
+        if (cur.player.sitting === raw) return;
+        cur.player.sitting = raw;
+        socket.to(cur.session.mapId).emit('player:sit', { id: socket.id, sitting: raw });
+      }),
+    );
+
     registerChat(io, socket, () => {
       const cur = playerOf(socket);
       return cur && { mapId: cur.session.mapId, nickname: cur.player.nickname };
