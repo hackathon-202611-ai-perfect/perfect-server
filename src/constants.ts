@@ -44,3 +44,34 @@ export const MEETING_TOKEN_TTL_S = 600; // 10분
 
 /** meeting:token 빈도 제한: 소켓당 최소 간격(ms). 이보다 잦으면 무시 */
 export const MEETING_TOKEN_RATE_LIMIT_MS = 1000;
+
+// ── 업무 부하(Workload) 관련 상수 ─────────────────────────────
+
+/** 부하 점수 가중치 */
+export const WORKLOAD_WEIGHT_OPEN = 1;
+export const WORKLOAD_WEIGHT_DUE_TODAY = 3;
+export const WORKLOAD_WEIGHT_DUE_TOMORROW = 2;
+export const WORKLOAD_WEIGHT_OVERDUE = 3;
+export const WORKLOAD_WEIGHT_HIGH_PRIORITY = 1;
+
+/** 부하 등급 경계값 (이하면 해당 등급) */
+export const WORKLOAD_LEVEL_FREE_MAX = 2;
+export const WORKLOAD_LEVEL_NORMAL_MAX = 6;
+
+/** dueToday 이 이상이면 점수와 무관하게 overloaded */
+export const WORKLOAD_DUE_TODAY_OVERLOAD = 3;
+
+/** presence: 마지막 이벤트가 이 시간(ms) 이상 지나면 unknown */
+export const PRESENCE_STALE_MS = 30 * 60 * 1000; // 30분
+
+/** GET /api/workload, GET /api/members 추천 API 모델 */
+export const WORKLOAD_MODEL = 'claude-opus-5-5';
+
+/** workload/recommend LLM 타임아웃(ms) */
+export const WORKLOAD_ADVISOR_TIMEOUT_MS = 8000;
+
+/** workload/recommend 메모리 캐시 TTL(ms) */
+export const WORKLOAD_CACHE_TTL_MS = 30 * 1000;
+
+/** workload/recommend 멤버당 분당 최대 요청 수 */
+export const WORKLOAD_RATE_LIMIT_PER_MIN = 20;

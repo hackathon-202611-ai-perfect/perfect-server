@@ -7,6 +7,12 @@ export interface Member {
   team_id: string;
   desk_position: unknown;
   currentTaskCount: number;
+  // 부하 지표 선택 필드 (workloadService에서 추가)
+  dueToday?: number;
+  dueTomorrow?: number;
+  overdue?: number;
+  level?: string;
+  presence?: string;
 }
 
 export type Priority = 'HIGH' | 'MEDIUM' | 'LOW';
@@ -32,6 +38,11 @@ export interface InstructRequest {
 export interface AssignRequest {
   instructionText: string;
   tasks: TaskDraft[];
+  /** 추천 수락/거절 이벤트 기록용 선택 필드 */
+  recommendation?: {
+    shownAlternativeId: string | null;
+    accepted: boolean;
+  };
 }
 
 export interface SavedTask {

@@ -68,6 +68,7 @@ CREATE TABLE IF NOT EXISTS tasks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
+CREATE INDEX IF NOT EXISTS idx_tasks_due ON tasks(due) WHERE due IS NOT NULL;
 
 -- 기존 tasks 테이블에 attached_files 컬럼 추가 (이미 있으면 무시)
 DO $$

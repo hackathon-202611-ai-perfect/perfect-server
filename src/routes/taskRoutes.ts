@@ -1,9 +1,11 @@
-// 업무지시 체크리스트 라우터: /api/instruct, /api/tasks/*, /api/members
+// 업무지시 체크리스트 라우터: /api/instruct, /api/tasks/*, /api/members, /api/workload
 import { Router, type Request, type Response } from 'express';
 import type { Server } from 'socket.io';
 import { pool } from '../db/client.ts';
 import { requireMember } from '../auth/middleware.ts';
 import { decomposeInstruction } from '../services/claudeInstructService.ts';
+import { getWorkloads } from '../services/workloadService.ts';
+import { logEvent } from '../store/eventStore.ts';
 import type { AssignResult, AssignRequest, InstructRequest, Member, SavedTask, TaskDraft } from '../types/task.ts';
 
 function todayKST(): string {
@@ -29,15 +31,42 @@ async function handleGetMembers(_req: Request, res: Response): Promise<void> {
     for (const row of taskCounts) {
       if (row.assignee_id) countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
     }
-    const members: Member[] = rows.map((m) => ({
+
+    // 부하 지표 추가 (선택 필드 — 실패해도 기존 응답은 그대로)
+    let workloadMap = new Map<string, { workloadLevel: string; dueToday: number; presence: string }>();
+    try {
+      const workloads = await getWorkloads();
+      for (const w of workloads) {
+        workloadMap.set(w.memberId, { workloadLevel: w.level, dueToday: w.dueToday, presence: w.presence });
+      }
+    } catch {
+      // workload 집계 실패는 무시 — 기존 필드만 반환
+    }
+
+    const members = rows.map((m) => ({
       ...m,
       desk_position: null,
       currentTaskCount: countMap.get(m.id) ?? 0,
+      ...workloadMap.get(m.id),
     }));
     res.json(members);
   } catch (err) {
     console.error('[taskRoutes] GET /api/members 오류:', err);
     res.status(500).json({ error: '멤버 목록 조회 실패' });
+  }
+}
+
+// ── GET /api/workload ──────────────────────────────────────
+
+async function handleGetWorkload(req: Request, res: Response): Promise<void> {
+  const selfId = req.member!.id;
+  try {
+    const workloads = await getWorkloads([selfId]);
+    // 민감 필드(password_hash 등)는 workloadService가 SELECT하지 않으므로 그대로 반환
+    res.json(workloads);
+  } catch (err) {
+    console.error('[taskRoutes] GET /api/workload 오류:', err);
+    res.status(500).json({ error: '부하 목록 조회 실패' });
   }
 }
 
@@ -147,9 +176,19 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
       if (row.assignee_id) countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
     }
 
+    // 부하 지표 추가 (실패 시 무시)
+    let workloadMap = new Map<string, { dueToday: number; dueTomorrow: number; overdue: number; level: string; presence: string }>();
+    try {
+      const workloads = await getWorkloads();
+      for (const w of workloads) {
+        workloadMap.set(w.memberId, { dueToday: w.dueToday, dueTomorrow: w.dueTomorrow, overdue: w.overdue, level: w.level, presence: w.presence });
+      }
+    } catch { /* workload 집계 실패는 무시 */ }
+
     const enrichedMembers: Member[] = members.map((m) => ({
       ...m,
       currentTaskCount: countMap.get(m.id) ?? 0,
+      ...workloadMap.get(m.id),
     }));
 
     const drafts = await decomposeInstruction(
@@ -169,7 +208,7 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
 // ── POST /api/tasks/assign ─────────────────────────────────
 
 async function handleAssign(req: Request, res: Response, io: Server): Promise<void> {
-  const { instructionText, tasks } = req.body as Partial<AssignRequest>;
+  const { instructionText, tasks, recommendation } = req.body as Partial<AssignRequest>;
   const authorId = req.member!.id;
 
   if (!instructionText || typeof instructionText !== 'string') {
@@ -230,6 +269,17 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
       for (const row of deskData) deskMap.set(row.id, row.desk_position);
     }
 
+    // recommendation 이벤트 기록 (선택 필드)
+    if (recommendation && typeof recommendation.shownAlternativeId !== 'undefined') {
+      const eventType = recommendation.accepted
+        ? 'workload_recommendation_accepted'
+        : 'workload_recommendation_declined';
+      await logEvent(authorId, eventType, {
+        shownAlternativeId: recommendation.shownAlternativeId,
+        accepted: recommendation.accepted,
+      });
+    }
+
     const result: AssignResult = { instruction_id: instruction.id, tasks: saved };
     io.emit('task:assigned', {
       ...result,
@@ -277,6 +327,7 @@ async function handleRespondTask(req: Request, res: Response): Promise<void> {
 export function createTaskRouter(io: Server): Router {
   const router = Router();
   router.get('/members', requireMember, (req, res) => void handleGetMembers(req, res));
+  router.get('/workload', requireMember, (req, res) => void handleGetWorkload(req, res));
   router.get('/tasks/my', requireMember, (req, res) => void handleGetMyTasks(req, res));
   router.patch('/tasks/:id/status', requireMember, (req, res) => void handleUpdateTaskStatus(req, res));
   router.get('/tasks', requireMember, (req, res) => void handleGetTasks(req, res));
