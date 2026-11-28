@@ -25,3 +25,16 @@ export const MAX_MAPS = 200;
 
 /** room:join 최소 간격(ms, 소켓당 · 성공한 입장 기준). 이보다 잦으면 거절 */
 export const JOIN_MIN_INTERVAL_MS = 1000;
+
+/** 채팅 메시지 최대 길이 (코드포인트, 앞뒤 공백 제거 후) */
+export const CHAT_MAX_LENGTH = 500;
+
+/** 채팅 빈도 제한: 소켓당 CHAT_RATE_LIMIT_WINDOW_MS 동안 최대 CHAT_RATE_LIMIT_COUNT 개. 초과분은 무시 */
+export const CHAT_RATE_LIMIT_COUNT = 5;
+export const CHAT_RATE_LIMIT_WINDOW_MS = 1000;
+
+/** room:join 응답에 담는 최근 메시지 수 · REST 조회 기본 개수 */
+export const CHAT_RECENT_COUNT = 50;
+
+/** GET /api/maps/:id/messages 의 limit 최댓값 */
+export const CHAT_HISTORY_MAX_LIMIT = 100;
