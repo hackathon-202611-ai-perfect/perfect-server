@@ -64,7 +64,15 @@ function parseTaskDrafts(raw: string): TaskDraft[] {
 
 function buildSystemPrompt(members: Member[], todayKST: string): string {
   const memberList = members
-    .map((m) => `- id: ${m.id}, 이름: ${m.name}, 역할: ${m.role}, 현재 미완료 업무: ${m.currentTaskCount}개`)
+    .map((m) => {
+      let line = `- id: ${m.id}, 이름: ${m.name}, 역할: ${m.role}, 현재 미완료 업무: ${m.currentTaskCount}개`;
+      if (m.dueToday !== undefined) line += `, 오늘 마감: ${m.dueToday}건`;
+      if (m.dueTomorrow !== undefined) line += `, 내일 마감: ${m.dueTomorrow}건`;
+      if (m.overdue !== undefined) line += `, 기한 초과: ${m.overdue}건`;
+      if (m.level) line += `, 부하 등급: ${m.level}`;
+      if (m.presence) line += `, 자리 상태: ${m.presence}`;
+      return line;
+    })
     .join('\n');
 
   return `당신은 업무 지시를 체크리스트로 분해하는 AI 어시스턴트입니다.
