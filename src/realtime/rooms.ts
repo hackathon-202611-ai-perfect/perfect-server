@@ -12,7 +12,7 @@ import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../vali
 import { loadRecentMessages, registerChat } from './chat.ts';
 import { registerMeeting } from './meeting.ts';
 import { clampToMap, footBlocked, pickSpawn } from './placement.ts';
-import { clearPlayerActivity, registerScreenActivity } from './screenActivity.ts';
+import { clearPlayerScreen, registerScreenActivity } from './screenActivity.ts';
 
 export type OfficeServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type OfficeSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -77,7 +77,7 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
     const players = rooms.get(s.mapId);
     const p = players?.get(socket.id);
     if (p) {
-      clearPlayerActivity(socket, s.mapId, p);
+      clearPlayerScreen(socket, s.mapId, p);
       releaseSeat(s.mapId, p);
     }
     players?.delete(socket.id);
@@ -213,7 +213,7 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
         if (!map) return reply(false);
 
         if (raw === null) {
-          clearPlayerActivity(socket, mapId, cur.player);
+          clearPlayerScreen(socket, mapId, cur.player);
           releaseSeat(mapId, cur.player);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (socket as any).to(mapId).emit('player:sit', { id: socket.id, sit: null });
