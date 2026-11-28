@@ -2,7 +2,11 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Member, TaskDraft } from '../types/task.ts';
 
-const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+function getClient(): Anthropic {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) throw new Error('ANTHROPIC_API_KEY가 설정되지 않았습니다. 서버 .env 파일을 확인해 주세요.');
+  return new Anthropic({ apiKey });
+}
 
 // ── JSON 파싱 유틸 ─────────────────────────────────────────
 
@@ -102,6 +106,8 @@ export async function decomposeInstruction(
   const userContent = fileNames.length > 0
     ? `첨부 파일: ${fileNames.join(', ')}\n\n업무 지시:\n${text}`
     : `업무 지시:\n${text}`;
+
+  const client = getClient();
 
   for (let attempt = 1; attempt <= 2; attempt++) {
     try {

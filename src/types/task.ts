@@ -25,13 +25,11 @@ export interface TaskDraft {
 }
 
 export interface InstructRequest {
-  authorId: string;
   text: string;
   attachedFileNames?: string[];
 }
 
 export interface AssignRequest {
-  authorId: string;
   instructionText: string;
   tasks: TaskDraft[];
 }
