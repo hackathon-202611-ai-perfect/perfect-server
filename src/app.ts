@@ -15,6 +15,7 @@ import { createMapsRouter } from './routes/maps.ts';
 import { createMessagesRouter } from './routes/messages.ts';
 import { createWalletRouter } from './routes/wallet.ts';
 import { createAnnouncementRouter } from './routes/announcementRoute.ts';
+import { createFileRouter } from './routes/fileRoutes.ts';
 import { MapStore } from './store/mapStore.ts';
 
 export interface AppOptions {
@@ -49,6 +50,7 @@ export async function createApp({ port, dataFile }: AppOptions): Promise<Running
   app.use('/api', createTaskRouter(io));
   app.use('/api/wallet', createWalletRouter());
   app.use('/api', createAnnouncementRouter(io));
+  app.use('/api', createFileRouter());
   app.use('/api', (_req, res) => void res.status(404).json({ error: '없는 API 입니다' }));
 
   // JSON 파싱 오류 등 → {error} 형식으로 응답
