@@ -1,0 +1,111 @@
+name: Deploy Server
+
+on:
+  push:
+    branches: [main]
+  repository_dispatch:
+    types: [shared-updated]
+  workflow_dispatch:
+
+env:
+  IMAGE: ghcr.io/hackathon-202611-ai-perfect/perfect-server
+
+jobs:
+  build-push:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ github.sha }}
+
+  deploy:
+    needs: build-push
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 100.65.13.101
+          username: hp657
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: DEPLOY_TOKEN,GITHUB_ACTOR
+          script: |
+            mkdir -p ~/hackathon
+            cd ~/hackathon
+
+            cat > docker-compose.server.yml << 'COMPOSE'
+            services:
+              server:
+                image: ghcr.io/hackathon-202611-ai-perfect/perfect-server:latest
+                ports:
+                  - "3001:3001"
+                environment:
+                  - PORT=3001
+                  - DATA_FILE=/app/data/maps.json
+                  - DATABASE_URL=postgres://office:office@postgres:5432/office
+                volumes:
+                  - server-data:/app/data
+                depends_on:
+                  postgres:
+                    condition: service_healthy
+                restart: unless-stopped
+                networks:
+                  - office
+
+              postgres:
+                image: postgres:16-alpine
+                environment:
+                  POSTGRES_DB: office
+                  POSTGRES_USER: office
+                  POSTGRES_PASSWORD: office
+                volumes:
+                  - pgdata:/var/lib/postgresql/data
+                healthcheck:
+                  test: ["CMD-SHELL", "pg_isready -U office"]
+                  interval: 5s
+                  timeout: 3s
+                  retries: 5
+                restart: unless-stopped
+                networks:
+                  - office
+
+            volumes:
+              server-data:
+              pgdata:
+
+            networks:
+              office:
+                name: office-network
+            COMPOSE
+
+            echo "${DEPLOY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+            docker compose -f docker-compose.server.yml pull server
+            docker compose -f docker-compose.server.yml up -d
+        env:
+          DEPLOY_TOKEN: ${{ secrets.DEPLOY_PAT }}
+          GITHUB_ACTOR: ${{ github.actor }}

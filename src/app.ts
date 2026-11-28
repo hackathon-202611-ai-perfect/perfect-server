@@ -1,13 +1,17 @@
 // 서버 조립: Express + Socket.io + 맵 저장소를 묶어 createApp({port, dataFile}) 으로 제공합니다.
+// DATABASE_URL 이 있으면 listen 전에 DB 스키마를 초기화합니다. (없으면 건너뛰어 맵 기능만 동작)
 // index.ts(실서버)와 scripts/smoke.ts(테스트)가 함께 사용합니다.
 import { createServer } from 'node:http';
 import cors from 'cors';
 import express, { type ErrorRequestHandler } from 'express';
 import { Server } from 'socket.io';
 import { JSON_BODY_LIMIT } from './constants.ts';
+import { initDB } from './db/init.ts';
 import { registerRooms, type OfficeServer } from './realtime/rooms.ts';
+import { createAuthRouter } from './routes/auth.ts';
 import { createInstructRouter } from './instruct/instructRouter.ts';
 import { createMapsRouter } from './routes/maps.ts';
+import { createMessagesRouter } from './routes/messages.ts';
 import { MapStore } from './store/mapStore.ts';
 
 export interface AppOptions {
@@ -22,7 +26,10 @@ export interface RunningApp {
   close(): Promise<void>;
 }
 
-export function createApp({ port, dataFile }: AppOptions): Promise<RunningApp> {
+export async function createApp({ port, dataFile }: AppOptions): Promise<RunningApp> {
+  if (process.env.DATABASE_URL) await initDB();
+  else console.warn('[db] DATABASE_URL 미설정: DB 초기화를 건너뜁니다');
+
   const store = new MapStore(dataFile);
   const app = express();
   const http = createServer(app);
@@ -32,7 +39,9 @@ export function createApp({ port, dataFile }: AppOptions): Promise<RunningApp> {
   app.use(cors());
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.get('/api/health', (_req, res) => void res.json({ ok: true }));
+  app.use('/api/auth', createAuthRouter());
   app.use('/api/maps', createMapsRouter(store, rooms));
+  app.use('/api/maps', createMessagesRouter(store));
   app.use('/api', createInstructRouter(io));
   app.use('/api', (_req, res) => void res.status(404).json({ error: '없는 API 입니다' }));
 
