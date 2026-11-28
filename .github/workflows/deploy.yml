@@ -75,6 +75,9 @@ jobs:
                 - PORT=3001
                 - DATA_FILE=/app/data/maps.json
                 - DATABASE_URL=postgres://office:office@postgres:5432/office
+                - LIVEKIT_URL=$LIVEKIT_URL
+                - LIVEKIT_API_KEY=$LIVEKIT_API_KEY
+                - LIVEKIT_API_SECRET=$LIVEKIT_API_SECRET
               volumes:
                 - server-data:/app/data
               depends_on:
@@ -117,3 +120,6 @@ jobs:
         env:
           DEPLOY_TOKEN: ${{ secrets.DEPLOY_PAT }}
           GH_ACTOR: ${{ github.actor }}
+          LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
