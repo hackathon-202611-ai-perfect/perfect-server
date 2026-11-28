@@ -1,21 +1,18 @@
 // 실시간 방(Socket.io room = mapId) 관리: 입장/이동/구역/퇴장 이벤트와 접속자 상태.
 // REST 쪽에서 쓰도록 접속자 수 조회 · 맵 갱신 푸시 · 맵 삭제 시 방 닫기 함수를 돌려줍니다.
+// 채팅(chat:send)은 realtime/chat.ts 가 처리하고, 입장 응답에 최근 메시지를 담습니다.
 import type { Server, Socket } from 'socket.io';
-import {
-  type ClientToServerEvents,
-  type JoinAck,
-  type MovePayload,
-  type OfficeMap,
-  type PlayerState,
-  type ServerToClientEvents,
-} from '@office/shared';
+import { type MovePayload, type OfficeMap, type PlayerState } from '@office/shared';
 import { JOIN_MIN_INTERVAL_MS, MOVE_MIN_INTERVAL_MS } from '../constants.ts';
 import type { MapStore } from '../store/mapStore.ts';
+import type { ChatMessage } from '../store/messageStore.ts';
 import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../validation/appearance.ts';
+import { loadRecentMessages, registerChat, type ChatClientEvents, type ChatJoinAck, type ChatServerEvents } from './chat.ts';
 import { clampToMap, footBlocked, pickSpawn } from './placement.ts';
 
-export type OfficeServer = Server<ClientToServerEvents, ServerToClientEvents>;
-type OfficeSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
+// TODO(shared): 채팅 이벤트가 shared 계약에 들어가면 ClientToServerEvents / ServerToClientEvents 로 되돌린다.
+export type OfficeServer = Server<ChatClientEvents, ChatServerEvents>;
+type OfficeSocket = Socket<ChatClientEvents, ChatServerEvents>;
 
 export interface Rooms {
   onlineCount(mapId: string): number;
@@ -76,6 +73,8 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
   io.on('connection', (socket) => {
     /** 마지막으로 입장에 성공한 시각 (소켓당) */
     let lastJoinAt = -Infinity;
+    /** 입장 처리 중(최근 메시지 조회 대기) 여부. 같은 소켓의 동시 입장을 막음 */
+    let joining = false;
 
     const sendMove = (s: Session, p: PlayerState, move: MovePayload, map: OfficeMap) => {
       s.lastMoveAt = Date.now();
@@ -95,15 +94,31 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
       if (move && map) sendMove(s, cur.player, move, map);
     });
 
-    socket.on('room:join', (req: unknown, ack: unknown) => {
-      const reply = typeof ack === 'function' ? (ack as (res: JoinAck) => void) : () => {};
+    socket.on('room:join', async (req: unknown, ack: unknown) => {
+      const reply = typeof ack === 'function' ? (ack as (res: ChatJoinAck) => void) : () => {};
       try {
-        if (Date.now() - lastJoinAt < JOIN_MIN_INTERVAL_MS) return reply({ ok: false, error: '잠시 후 다시 시도해 주세요' });
+        if (joining || Date.now() - lastJoinAt < JOIN_MIN_INTERVAL_MS) {
+          return reply({ ok: false, error: '잠시 후 다시 시도해 주세요' });
+        }
         const r = (req && typeof req === 'object' ? req : {}) as Record<string, unknown>;
-        const map = typeof r.mapId === 'string' ? store.get(r.mapId) : undefined;
-        if (!map) return reply({ ok: false, error: '맵을 찾을 수 없습니다' });
+        const mapId = typeof r.mapId === 'string' && store.get(r.mapId) ? r.mapId : undefined;
+        if (!mapId) return reply({ ok: false, error: '맵을 찾을 수 없습니다' });
         const nick = checkNickname(r.nickname);
         if (!nick.ok) return reply({ ok: false, error: nick.error });
+
+        // 최근 메시지는 방 상태를 바꾸기 전에 조회한다. 입장 이후에 조회하면 응답(ack)보다
+        // player:joined 같은 이벤트가 먼저 도착해 접속자 목록이 어긋날 수 있다.
+        joining = true;
+        let recentMessages: ChatMessage[];
+        try {
+          recentMessages = await loadRecentMessages(mapId);
+        } finally {
+          joining = false;
+        }
+        // 조회하는 동안 바뀌었을 수 있는 상태를 다시 확인 (연결 끊김 · 맵 삭제 · 맵 수정)
+        if (!socket.connected) return;
+        const map = store.get(mapId);
+        if (!map) return reply({ ok: false, error: '맵을 찾을 수 없습니다' });
 
         const spawn = pickSpawn(map); // 상태를 바꾸기 전에 계산 (실패해도 이전 방에 그대로 남게)
         leave(socket); // 이미 다른 방에 있으면 먼저 나가기
@@ -125,7 +140,7 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
         lastJoinAt = Date.now();
         socket.join(map.id);
         socket.to(map.id).emit('player:joined', self);
-        reply({ ok: true, self, players: others, map });
+        reply({ ok: true, self, players: others, map, recentMessages });
       } catch (err) {
         console.error('[rooms] room:join 처리 중 오류:', err);
         reply({ ok: false, error: '서버 오류가 발생했습니다' });
@@ -160,6 +175,11 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
         socket.to(cur.session.mapId).emit('player:zone', { id: socket.id, zone });
       }),
     );
+
+    registerChat(io, socket, () => {
+      const cur = playerOf(socket);
+      return cur && { mapId: cur.session.mapId, nickname: cur.player.nickname };
+    });
 
     socket.on('room:leave', guard('room:leave', () => leave(socket)));
     socket.on('disconnect', guard('disconnect', () => leave(socket)));
