@@ -1,30 +1,15 @@
 // 실시간 채팅: chat:send 검증 · 빈도 제한 → DB 저장 → 같은 방에 chat:message 방송.
-// @office/shared 에 아직 없는 채팅 이벤트 타입을 여기서 확장 정의합니다.
 import type { Server, Socket } from 'socket.io';
-import type { ClientToServerEvents, JoinAck, ServerToClientEvents } from '@office/shared';
+import type { ChatMessage, ClientToServerEvents, JoinAck, ServerToClientEvents } from '@office/shared';
 import { verifyToken } from '../auth/jwt.ts';
 import { CHAT_MAX_LENGTH, CHAT_RATE_LIMIT_COUNT, CHAT_RATE_LIMIT_WINDOW_MS, CHAT_RECENT_COUNT } from '../constants.ts';
 import * as messages from '../store/messageStore.ts';
-import type { ChatMessage } from '../store/messageStore.ts';
 
-// TODO(shared): 아래 채팅 이벤트·타입을 @office/shared 계약으로 옮기고 이 정의는 지운다.
-/** chat:send 페이로드. 문자열만 보내도 받습니다 */
-export interface ChatSendPayload {
-  content: string;
-}
-export interface ChatClientEvents extends ClientToServerEvents {
-  'chat:send': (p: ChatSendPayload | string) => void;
-}
-export interface ChatServerEvents extends ServerToClientEvents {
-  'chat:message': (m: ChatMessage) => void;
-}
-/** room:join 성공 응답에 최근 메시지(시간순)를 더한 형태 */
-export type ChatJoinAck =
-  | Extract<JoinAck, { ok: false }>
-  | (Extract<JoinAck, { ok: true }> & { recentMessages: ChatMessage[] });
+export type { ChatMessage };
+export type ChatJoinAck = JoinAck;
 
-type ChatServer = Server<ChatClientEvents, ChatServerEvents>;
-type ChatSocket = Socket<ChatClientEvents, ChatServerEvents>;
+type ChatServer = Server<ClientToServerEvents, ServerToClientEvents>;
+type ChatSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 /** 채팅을 보낼 때 필요한 현재 방 정보. 방에 없으면 undefined */
 export interface ChatContext {
