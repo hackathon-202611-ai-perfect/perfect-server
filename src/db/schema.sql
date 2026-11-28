@@ -58,3 +58,13 @@ CREATE TABLE IF NOT EXISTS events (
   payload JSONB NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 재화·퀘스트·인벤토리: 클라이언트 UUID 기반
+CREATE TABLE IF NOT EXISTS player_wallets (
+  client_id VARCHAR(64) PRIMARY KEY,
+  coins INTEGER NOT NULL DEFAULT 500,
+  claimed_quests TEXT[] NOT NULL DEFAULT '{}',
+  owned_items TEXT[] NOT NULL DEFAULT '{}',
+  last_idle_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);

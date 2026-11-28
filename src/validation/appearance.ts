@@ -53,7 +53,7 @@ export function parseMove(input: unknown): MovePayload | null {
   return { x: p.x, y: p.y, dir: p.dir as Direction, moving: p.moving === true };
 }
 
-/** 구역 값 검증. 허용: 'meeting' | 'desk' | null. 잘못되면 undefined */
+/** 구역 값 검증. 허용: 'meeting' | 'desk' | 'restroom' | null. 잘못되면 undefined */
 export function parseZone(input: unknown): ZoneKind | undefined {
-  return input === 'meeting' || input === 'desk' || input === null ? input : undefined;
+  return input === 'meeting' || input === 'desk' || input === 'restroom' || input === null ? input : undefined;
 }
