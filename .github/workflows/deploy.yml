@@ -47,14 +47,21 @@ jobs:
         with:
           authkey: ${{ secrets.TS_AUTHKEY }}
 
+      - name: Setup SSH key
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -t ed25519 100.65.13.101 >> ~/.ssh/known_hosts 2>/dev/null || true
+
+      - name: Debug Tailscale connectivity
+        run: |
+          tailscale status
+          tailscale ping -c 3 100.65.13.101 || true
+
       - name: Deploy via SSH
-        uses: appleboy/ssh-action@v1
-        with:
-          host: 100.65.13.101
-          username: hp657
-          key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: DEPLOY_TOKEN,GITHUB_ACTOR
-          script: |
+        run: |
+          ssh -i ~/.ssh/deploy_key -o ConnectTimeout=30 -o StrictHostKeyChecking=no hp657@100.65.13.101 << 'SCRIPT'
             mkdir -p ~/hackathon
             cd ~/hackathon
 
@@ -103,9 +110,10 @@ jobs:
                 name: office-network
             COMPOSE
 
-            echo "${DEPLOY_TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+            echo "$DEPLOY_TOKEN" | docker login ghcr.io -u "$GH_ACTOR" --password-stdin
             docker compose -f docker-compose.server.yml pull server
             docker compose -f docker-compose.server.yml up -d
+          SCRIPT
         env:
           DEPLOY_TOKEN: ${{ secrets.DEPLOY_PAT }}
-          GITHUB_ACTOR: ${{ github.actor }}
+          GH_ACTOR: ${{ github.actor }}
