@@ -12,6 +12,7 @@ import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../vali
 import { loadRecentMessages, registerChat } from './chat.ts';
 import { registerMeeting } from './meeting.ts';
 import { clampToMap, footBlocked, pickSpawn } from './placement.ts';
+import { clearPlayerActivity, registerScreenActivity } from './screenActivity.ts';
 
 export type OfficeServer = Server<ClientToServerEvents, ServerToClientEvents>;
 type OfficeSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
@@ -75,7 +76,10 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
     if (!s) return;
     const players = rooms.get(s.mapId);
     const p = players?.get(socket.id);
-    if (p) releaseSeat(s.mapId, p);
+    if (p) {
+      clearPlayerActivity(socket, s.mapId, p);
+      releaseSeat(s.mapId, p);
+    }
     players?.delete(socket.id);
     if (players && players.size === 0) {
       rooms.delete(s.mapId);
@@ -209,6 +213,7 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
         if (!map) return reply(false);
 
         if (raw === null) {
+          clearPlayerActivity(socket, mapId, cur.player);
           releaseSeat(mapId, cur.player);
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
         (socket as any).to(mapId).emit('player:sit', { id: socket.id, sit: null });
@@ -246,6 +251,11 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
     registerMeeting(socket, () => {
       const cur = playerOf(socket);
       return cur && { mapId: cur.session.mapId, nickname: cur.player.nickname, zone: cur.player.zone };
+    });
+
+    registerScreenActivity(socket, () => {
+      const cur = playerOf(socket);
+      return cur && { mapId: cur.session.mapId, player: cur.player };
     });
 
     socket.on('room:leave', guard('room:leave', () => leave(socket)));

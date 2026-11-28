@@ -44,3 +44,18 @@ export const MEETING_TOKEN_TTL_S = 600; // 10분
 
 /** meeting:token 빈도 제한: 소켓당 최소 간격(ms). 이보다 잦으면 무시 */
 export const MEETING_TOKEN_RATE_LIMIT_MS = 1000;
+
+/** 데일리 리포트 LLM 모델 */
+export const REPORT_MODEL = 'claude-opus-5-5';
+
+/** 데일리 리포트 LLM 타임아웃(ms) */
+export const REPORT_TIMEOUT_MS = 20_000;
+
+/** 데일리 리포트 재생성 쿨다운(ms) */
+export const REPORT_REGENERATE_COOLDOWN_MS = 60_000;
+
+/** 데일리 리포트 이력 조회 최대 일수 */
+export const REPORT_HISTORY_MAX_DAYS = 31;
+
+/** 기여도 요약 조회 최대 일수 */
+export const CONTRIBUTION_MAX_DAYS = 90;
