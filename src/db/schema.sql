@@ -63,10 +63,19 @@ CREATE TABLE IF NOT EXISTS tasks (
   done_criteria TEXT NOT NULL DEFAULT '',
   due DATE,
   status VARCHAR(20) NOT NULL DEFAULT 'TODO',
+  attached_files TEXT[] NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id, status);
+
+-- 기존 tasks 테이블에 attached_files 컬럼 추가 (이미 있으면 무시)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='tasks' AND column_name='attached_files') THEN
+    ALTER TABLE tasks ADD COLUMN attached_files TEXT[] NOT NULL DEFAULT '{}';
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
