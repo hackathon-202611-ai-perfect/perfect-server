@@ -9,6 +9,7 @@ import { DEFAULT_APPEARANCE, type MapInput, type MapSummary, type OfficeMap } fr
 import { createApp, type RunningApp } from '../app.ts';
 import { MAX_MAPS } from '../constants.ts';
 import { createKit, floorMap, once, sleep } from './smokeKit.ts';
+import { runMeetingChecks } from './smokeMeeting.ts';
 import { runRealtimeChecks } from './smokeRealtime.ts';
 import { runStoreChecks } from './smokeStore.ts';
 
@@ -68,7 +69,7 @@ async function run() {
   assert.ok(ackA.ok);
   assert.equal(ackA.self.nickname, '철수');
   assert.equal(ackA.self.appearance.skin, DEFAULT_APPEARANCE.skin, '잘못된 hex 는 기본값');
-  assert.equal(ackA.self.appearance.hairStyle, DEFAULT_APPEARANCE.hairStyle);
+  assert.equal(ackA.self.appearance.hairStyle, 'mohawk', 'appearance.ts 허용 목록에 mohawk 포함');
   assert.deepEqual([ackA.self.x, ackA.self.y], [5 * 32 + 16, 6 * 32 - 4], '스폰 픽셀 좌표');
   assert.equal(ackA.players.length, 0);
 
@@ -119,6 +120,7 @@ async function run() {
   console.log('✓ DELETE');
 
   await runRealtimeChecks(kit);
+  await runMeetingChecks(kit);
 
   // ── 맵 개수 상한 ──
   let count = (await http<MapSummary[]>('GET', '/api/maps')).body.length;

@@ -7,6 +7,7 @@ import { JOIN_MIN_INTERVAL_MS, MOVE_MIN_INTERVAL_MS } from '../constants.ts';
 import type { MapStore } from '../store/mapStore.ts';
 import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../validation/appearance.ts';
 import { loadRecentMessages, registerChat } from './chat.ts';
+import { registerMeeting } from './meeting.ts';
 import { clampToMap, footBlocked, pickSpawn } from './placement.ts';
 
 export type OfficeServer = Server<ClientToServerEvents, ServerToClientEvents>;
@@ -231,6 +232,11 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
     registerChat(io, socket, () => {
       const cur = playerOf(socket);
       return cur && { mapId: cur.session.mapId, nickname: cur.player.nickname };
+    });
+
+    registerMeeting(socket, () => {
+      const cur = playerOf(socket);
+      return cur && { mapId: cur.session.mapId, nickname: cur.player.nickname, zone: cur.player.zone };
     });
 
     socket.on('room:leave', guard('room:leave', () => leave(socket)));
