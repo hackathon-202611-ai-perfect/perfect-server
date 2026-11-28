@@ -2,7 +2,7 @@
 // REST 쪽에서 쓰도록 접속자 수 조회 · 맵 갱신 푸시 · 맵 삭제 시 방 닫기 함수를 돌려줍니다.
 // 채팅(chat:send)은 realtime/chat.ts 가 처리하고, 입장 응답에 최근 메시지를 담습니다.
 import type { Server, Socket } from 'socket.io';
-import { type ChatMessage, type ClientToServerEvents, type JoinAck, type MovePayload, type OfficeMap, type PlayerState, type ServerToClientEvents } from '@office/shared';
+import { TILE_SIZE, tileAt, type ChatMessage, type ClientToServerEvents, type JoinAck, type MovePayload, type OfficeMap, type PlayerState, type ServerToClientEvents, type SitInfo } from '@office/shared';
 import { JOIN_MIN_INTERVAL_MS, MOVE_MIN_INTERVAL_MS } from '../constants.ts';
 import type { MapStore } from '../store/mapStore.ts';
 import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../validation/appearance.ts';
@@ -40,10 +40,15 @@ const guard =
     }
   };
 
+/** desk 그리드 좌표를 하나의 문자열 키로 변환 */
+const seatKey = (gx: number, gy: number) => `${gx},${gy}`;
+
 export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
   /** mapId -> (socketId -> PlayerState) */
   const rooms = new Map<string, Map<string, PlayerState>>();
   const sessions = new Map<string, Session>();
+  /** mapId -> Set<"gx,gy"> 점유 중인 좌석 */
+  const occupiedSeats = new Map<string, Set<string>>();
 
   const dropSession = (socketId: string) => {
     const s = sessions.get(socketId);
@@ -52,12 +57,23 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
     return s;
   };
 
+  const releaseSeat = (mapId: string, player: PlayerState) => {
+    if (!player.sit) return;
+    occupiedSeats.get(mapId)?.delete(seatKey(player.sit.deskGx, player.sit.deskGy));
+    player.sit = undefined;
+  };
+
   const leave = (socket: OfficeSocket) => {
     const s = dropSession(socket.id);
     if (!s) return;
     const players = rooms.get(s.mapId);
+    const p = players?.get(socket.id);
+    if (p) releaseSeat(s.mapId, p);
     players?.delete(socket.id);
-    if (players && players.size === 0) rooms.delete(s.mapId);
+    if (players && players.size === 0) {
+      rooms.delete(s.mapId);
+      occupiedSeats.delete(s.mapId);
+    }
     socket.leave(s.mapId);
     socket.to(s.mapId).emit('player:left', { id: socket.id });
   };
@@ -176,12 +192,39 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
 
     socket.on(
       'player:sit',
-      guard('player:sit', (raw: unknown) => {
+      guard('player:sit', (raw: unknown, ack: unknown) => {
+        const reply = typeof ack === 'function' ? (ack as (ok: boolean) => void) : () => {};
         const cur = playerOf(socket);
-        if (!cur || typeof raw !== 'boolean') return;
-        if (cur.player.sitting === raw) return;
-        cur.player.sitting = raw;
-        socket.to(cur.session.mapId).emit('player:sit', { id: socket.id, sitting: raw });
+        if (!cur) return reply(false);
+        const mapId = cur.session.mapId;
+        const map = store.get(mapId);
+        if (!map) return reply(false);
+
+        if (raw === null) {
+          releaseSeat(mapId, cur.player);
+          socket.to(mapId).emit('player:sit', { id: socket.id, sit: null });
+          return reply(true);
+        }
+
+        const info = raw as Partial<SitInfo> | null;
+        if (!info || typeof info !== 'object') return reply(false);
+        const { deskGx, deskGy, seatX, seatY, dir } = info;
+        if (!Number.isInteger(deskGx) || !Number.isInteger(deskGy)) return reply(false);
+        if (typeof seatX !== 'number' || typeof seatY !== 'number') return reply(false);
+        if (!['down', 'left', 'right', 'up'].includes(dir as string)) return reply(false);
+        if (tileAt(map, deskGx!, deskGy!) !== 'desk') return reply(false);
+
+        const seats = occupiedSeats.get(mapId) ?? new Set<string>();
+        occupiedSeats.set(mapId, seats);
+        const key = seatKey(deskGx!, deskGy!);
+        if (seats.has(key)) return reply(false);
+
+        releaseSeat(mapId, cur.player);
+        seats.add(key);
+        const sit: SitInfo = { deskGx: deskGx!, deskGy: deskGy!, seatX: seatX!, seatY: seatY!, dir: dir as SitInfo['dir'] };
+        cur.player.sit = sit;
+        socket.to(mapId).emit('player:sit', { id: socket.id, sit });
+        reply(true);
       }),
     );
 
