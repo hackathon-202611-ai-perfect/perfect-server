@@ -46,6 +46,19 @@ npm run typecheck
 환경변수: `PORT` (기본 3001), `DATA_FILE` (기본 `server/data/maps.json`).
 `.env.example` 을 `.env` 로 복사하면 자동으로 읽습니다. `../shared` 를 `file:` 의존성으로 참조합니다.
 
+## 로컬 LiveKit (회의실 화상)
+
+```bash
+# Docker Compose로 개발용 LiveKit 서버 띄우기 (--dev 모드: devkey/secret 고정)
+docker compose up livekit
+
+# 서버를 LiveKit와 함께 실행
+cp .env.example .env   # LIVEKIT_URL=ws://localhost:7880, API_KEY=devkey, SECRET=secret 포함
+npm run dev
+```
+
+LiveKit 환경변수 세 개(`LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`) 중 하나라도 없으면 회의 기능이 비활성 상태가 됩니다. 맵·채팅 기능은 그대로 동작합니다.
+
 ## 구조
 
 ```
