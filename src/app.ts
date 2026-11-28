@@ -10,6 +10,7 @@ import { initDB } from './db/init.ts';
 import { registerRooms, type OfficeServer } from './realtime/rooms.ts';
 import { createAuthRouter } from './routes/auth.ts';
 import { createMapsRouter } from './routes/maps.ts';
+import { createMessagesRouter } from './routes/messages.ts';
 import { MapStore } from './store/mapStore.ts';
 
 export interface AppOptions {
@@ -39,6 +40,7 @@ export async function createApp({ port, dataFile }: AppOptions): Promise<Running
   app.get('/api/health', (_req, res) => void res.json({ ok: true }));
   app.use('/api/auth', createAuthRouter());
   app.use('/api/maps', createMapsRouter(store, rooms));
+  app.use('/api/maps', createMessagesRouter(store));
   app.use('/api', (_req, res) => void res.status(404).json({ error: '없는 API 입니다' }));
 
   // JSON 파싱 오류 등 → {error} 형식으로 응답
