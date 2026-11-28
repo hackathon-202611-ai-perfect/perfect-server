@@ -8,6 +8,7 @@ import { Server } from 'socket.io';
 import { JSON_BODY_LIMIT } from './constants.ts';
 import { initDB } from './db/init.ts';
 import { registerRooms, type OfficeServer } from './realtime/rooms.ts';
+import { createAuthRouter } from './routes/auth.ts';
 import { createMapsRouter } from './routes/maps.ts';
 import { MapStore } from './store/mapStore.ts';
 
@@ -36,6 +37,7 @@ export async function createApp({ port, dataFile }: AppOptions): Promise<Running
   app.use(cors());
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.get('/api/health', (_req, res) => void res.json({ ok: true }));
+  app.use('/api/auth', createAuthRouter());
   app.use('/api/maps', createMapsRouter(store, rooms));
   app.use('/api', (_req, res) => void res.status(404).json({ error: '없는 API 입니다' }));
 
