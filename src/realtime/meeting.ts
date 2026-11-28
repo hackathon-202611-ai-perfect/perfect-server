@@ -26,7 +26,7 @@ export function registerMeeting(socket: MeetingSocket, current: () => MeetingCon
       if (ctx.zone !== 'meeting') return reply({ ok: false, error: '회의실 안에서만 회의에 참여할 수 있습니다' });
 
       const now = Date.now();
-      if (now - lastTokenAt < MEETING_TOKEN_RATE_LIMIT_MS) return; // 빈도 초과: 무시
+      if (now - lastTokenAt < MEETING_TOKEN_RATE_LIMIT_MS) return reply({ ok: false, error: '요청이 너무 잦습니다. 잠시 후 다시 시도하세요' });
       lastTokenAt = now;
 
       if (!livekitEnabled()) return reply({ ok: false, error: '회의 서버가 설정되지 않았습니다' });

@@ -7,19 +7,12 @@ export interface LiveKitConfig {
   apiSecret: string;
 }
 
-let _config: LiveKitConfig | null = null;
-
-function loadConfig(): LiveKitConfig | null {
+export function getLiveKitConfig(): LiveKitConfig | null {
   const url = process.env.LIVEKIT_URL;
   const apiKey = process.env.LIVEKIT_API_KEY;
   const apiSecret = process.env.LIVEKIT_API_SECRET;
   if (!url || !apiKey || !apiSecret) return null;
   return { url, apiKey, apiSecret };
-}
-
-export function getLiveKitConfig(): LiveKitConfig | null {
-  if (_config === undefined) _config = loadConfig();
-  return _config;
 }
 
 export const livekitEnabled = () => getLiveKitConfig() !== null;
