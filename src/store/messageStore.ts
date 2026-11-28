@@ -1,4 +1,5 @@
 // 채팅 메시지 저장소: PostgreSQL messages 테이블 저장·조회. 조회 결과는 오래된 것 → 최신 순으로 돌려줍니다.
+import type { ChatMessage } from '@office/shared';
 import { pool } from '../db/client.ts';
 import { CHAT_RECENT_COUNT } from '../constants.ts';
 
@@ -9,15 +10,6 @@ interface MessageRow {
   nickname: string;
   content: string;
   created_at: Date;
-}
-
-/** chat:message 페이로드 · REST 응답 항목 */
-export interface ChatMessage {
-  id: number;
-  userId: number | null;
-  nickname: string;
-  content: string;
-  createdAt: string;
 }
 
 const toChatMessage = (r: MessageRow): ChatMessage => ({
