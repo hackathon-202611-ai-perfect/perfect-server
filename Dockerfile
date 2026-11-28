@@ -1,19 +1,16 @@
 FROM node:22-alpine
 
-WORKDIR /workspace
-
-COPY shared/ ./shared/
-
-WORKDIR /workspace/server
+WORKDIR /app
 
 COPY package.json package-lock.json ./
+COPY shared/ ./shared/
 
 RUN npm ci --ignore-scripts
 
 COPY src/ ./src/
 COPY tsconfig.json ./
 
-RUN mkdir -p /workspace/server/data
+RUN mkdir -p /app/data
 
 EXPOSE 3001
 
