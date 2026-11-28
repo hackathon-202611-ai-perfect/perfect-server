@@ -6,6 +6,7 @@ import express, { type ErrorRequestHandler } from 'express';
 import { Server } from 'socket.io';
 import { JSON_BODY_LIMIT } from './constants.ts';
 import { registerRooms, type OfficeServer } from './realtime/rooms.ts';
+import { createInstructRouter } from './instruct/instructRouter.ts';
 import { createMapsRouter } from './routes/maps.ts';
 import { MapStore } from './store/mapStore.ts';
 
@@ -32,6 +33,7 @@ export function createApp({ port, dataFile }: AppOptions): Promise<RunningApp> {
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.get('/api/health', (_req, res) => void res.json({ ok: true }));
   app.use('/api/maps', createMapsRouter(store, rooms));
+  app.use('/api', createInstructRouter(io));
   app.use('/api', (_req, res) => void res.status(404).json({ error: '없는 API 입니다' }));
 
   // JSON 파싱 오류 등 → {error} 형식으로 응답
