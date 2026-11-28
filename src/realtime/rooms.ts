@@ -2,17 +2,15 @@
 // REST 쪽에서 쓰도록 접속자 수 조회 · 맵 갱신 푸시 · 맵 삭제 시 방 닫기 함수를 돌려줍니다.
 // 채팅(chat:send)은 realtime/chat.ts 가 처리하고, 입장 응답에 최근 메시지를 담습니다.
 import type { Server, Socket } from 'socket.io';
-import { type MovePayload, type OfficeMap, type PlayerState } from '@office/shared';
+import { type ChatMessage, type ClientToServerEvents, type JoinAck, type MovePayload, type OfficeMap, type PlayerState, type ServerToClientEvents } from '@office/shared';
 import { JOIN_MIN_INTERVAL_MS, MOVE_MIN_INTERVAL_MS } from '../constants.ts';
 import type { MapStore } from '../store/mapStore.ts';
-import type { ChatMessage } from '../store/messageStore.ts';
 import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../validation/appearance.ts';
-import { loadRecentMessages, registerChat, type ChatClientEvents, type ChatJoinAck, type ChatServerEvents } from './chat.ts';
+import { loadRecentMessages, registerChat } from './chat.ts';
 import { clampToMap, footBlocked, pickSpawn } from './placement.ts';
 
-// TODO(shared): 채팅 이벤트가 shared 계약에 들어가면 ClientToServerEvents / ServerToClientEvents 로 되돌린다.
-export type OfficeServer = Server<ChatClientEvents, ChatServerEvents>;
-type OfficeSocket = Socket<ChatClientEvents, ChatServerEvents>;
+export type OfficeServer = Server<ClientToServerEvents, ServerToClientEvents>;
+type OfficeSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 export interface Rooms {
   onlineCount(mapId: string): number;
@@ -95,7 +93,7 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
     });
 
     socket.on('room:join', async (req: unknown, ack: unknown) => {
-      const reply = typeof ack === 'function' ? (ack as (res: ChatJoinAck) => void) : () => {};
+      const reply = typeof ack === 'function' ? (ack as (res: JoinAck) => void) : () => {};
       try {
         if (joining || Date.now() - lastJoinAt < JOIN_MIN_INTERVAL_MS) {
           return reply({ ok: false, error: '잠시 후 다시 시도해 주세요' });
