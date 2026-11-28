@@ -1,0 +1,29 @@
+name: Deploy Server
+
+on:
+  push:
+    branches: [main]
+  repository_dispatch:
+    types: [shared-updated]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Tailscale
+        uses: tailscale/github-action@v3
+        with:
+          authkey: ${{ secrets.TS_AUTHKEY }}
+
+      - name: Deploy via SSH
+        uses: appleboy/ssh-action@v1
+        with:
+          host: 100.65.13.101
+          username: hp657
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            cd ~/hackathon/server
+            git pull origin main
+            cd shared && git pull origin main && cd ..
+            docker compose up --build -d
