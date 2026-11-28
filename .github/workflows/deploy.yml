@@ -79,6 +79,9 @@ jobs:
                 - DATABASE_URL=postgres://office:office@postgres:5432/office
                 - JWT_SECRET=${JWT_SECRET}
                 - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
+                - LIVEKIT_URL=${LIVEKIT_URL}
+                - LIVEKIT_API_KEY=${LIVEKIT_API_KEY}
+                - LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET}
               volumes:
                 - server-data:/app/data
               depends_on:
@@ -124,3 +127,6 @@ jobs:
           GH_ACTOR: ${{ github.actor }}
           JWT_SECRET: ${{ secrets.JWT_SECRET }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIVEKIT_URL: ${{ secrets.LIVEKIT_URL }}
+          LIVEKIT_API_KEY: ${{ secrets.LIVEKIT_API_KEY }}
+          LIVEKIT_API_SECRET: ${{ secrets.LIVEKIT_API_SECRET }}
