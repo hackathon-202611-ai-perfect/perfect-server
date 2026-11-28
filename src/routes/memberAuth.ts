@@ -122,6 +122,38 @@ function handleMe(req: Request, res: Response): void {
   res.json({ member: req.member });
 }
 
+// ── PATCH /profile ─────────────────────────────────────────
+
+const VALID_TEAM_IDS = ['dev', 'plan', 'design', 'marketing', 'ops'];
+const VALID_ROLES = ['admin', 'lead', 'member'];
+
+async function handleUpdateProfile(req: Request, res: Response): Promise<void> {
+  const { team_id, role } = req.body as Record<string, unknown>;
+
+  if (typeof team_id !== 'string' || !VALID_TEAM_IDS.includes(team_id)) {
+    res.status(400).json({ error: `team_id는 ${VALID_TEAM_IDS.join(', ')} 중 하나여야 합니다` });
+    return;
+  }
+  if (typeof role !== 'string' || !VALID_ROLES.includes(role)) {
+    res.status(400).json({ error: "role은 'admin' | 'lead' | 'member' 중 하나여야 합니다" });
+    return;
+  }
+
+  try {
+    const { rows } = await pool.query<{ id: string; username: string; name: string; role: string; team_id: string }>(
+      'UPDATE members SET team_id = $1, role = $2 WHERE id = $3 RETURNING id, username, name, role, team_id',
+      [team_id, role, req.member!.id],
+    );
+    const member = rows[0];
+    if (!member) { res.status(404).json({ error: '멤버를 찾을 수 없습니다' }); return; }
+    const token = signMemberToken(member.id);
+    res.json({ member, token });
+  } catch (err) {
+    console.error('[memberAuth] updateProfile 오류:', err);
+    res.status(500).json({ error: '프로필 수정 중 오류가 발생했습니다' });
+  }
+}
+
 // ── PATCH /password ────────────────────────────────────────
 
 async function handleChangePassword(req: Request, res: Response): Promise<void> {
@@ -173,5 +205,6 @@ export function createMemberAuthRouter(): Router {
   router.post('/login', authLimiter, (req, res) => void handleLogin(req, res));
   router.get('/me', requireMember, handleMe);
   router.patch('/password', authLimiter, requireMember, (req, res) => void handleChangePassword(req, res));
+  router.patch('/profile', requireMember, (req, res) => void handleUpdateProfile(req, res));
   return router;
 }
