@@ -2,7 +2,10 @@
 // REST 쪽에서 쓰도록 접속자 수 조회 · 맵 갱신 푸시 · 맵 삭제 시 방 닫기 함수를 돌려줍니다.
 // 채팅(chat:send)은 realtime/chat.ts 가 처리하고, 입장 응답에 최근 메시지를 담습니다.
 import type { Server, Socket } from 'socket.io';
-import { TILE_SIZE, tileAt, type ChatMessage, type ClientToServerEvents, type JoinAck, type MovePayload, type OfficeMap, type PlayerState, type ServerToClientEvents, type SitInfo } from '@office/shared';
+import { TILE_SIZE, tileAt, type ChatMessage, type ClientToServerEvents, type JoinAck, type MovePayload, type OfficeMap, type PlayerState, type ServerToClientEvents } from '@office/shared';
+
+// shared 계약 추가 전 임시 로컬 정의
+interface SitInfo { deskGx: number; deskGy: number; seatX: number; seatY: number; dir: 'down' | 'left' | 'right' | 'up'; }
 import { JOIN_MIN_INTERVAL_MS, MOVE_MIN_INTERVAL_MS } from '../constants.ts';
 import type { MapStore } from '../store/mapStore.ts';
 import { checkNickname, parseMove, parseZone, sanitizeAppearance } from '../validation/appearance.ts';
@@ -60,9 +63,12 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
   };
 
   const releaseSeat = (mapId: string, player: PlayerState) => {
-    if (!player.sit) return;
-    occupiedSeats.get(mapId)?.delete(seatKey(player.sit.deskGx, player.sit.deskGy));
-    player.sit = undefined;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const sit = (player as any).sit as SitInfo | undefined;
+    if (!sit) return;
+    occupiedSeats.get(mapId)?.delete(seatKey(sit.deskGx, sit.deskGy));
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (player as any).sit = undefined;
   };
 
   const leave = (socket: OfficeSocket) => {
@@ -195,7 +201,8 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
       }),
     );
 
-    socket.on(
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (socket as any).on(
       'player:sit',
       guard('player:sit', (raw: unknown, ack: unknown) => {
         const reply = typeof ack === 'function' ? (ack as (ok: boolean) => void) : () => {};
@@ -208,7 +215,8 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
         if (raw === null) {
           clearPlayerActivity(socket, mapId, cur.player);
           releaseSeat(mapId, cur.player);
-          socket.to(mapId).emit('player:sit', { id: socket.id, sit: null });
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (socket as any).to(mapId).emit('player:sit', { id: socket.id, sit: null });
           return reply(true);
         }
 
@@ -228,8 +236,9 @@ export function registerRooms(io: OfficeServer, store: MapStore): Rooms {
         releaseSeat(mapId, cur.player);
         seats.add(key);
         const sit: SitInfo = { deskGx: deskGx!, deskGy: deskGy!, seatX: seatX!, seatY: seatY!, dir: dir as SitInfo['dir'] };
-        cur.player.sit = sit;
-        socket.to(mapId).emit('player:sit', { id: socket.id, sit });
+        (cur.player as unknown as Record<string, unknown>).sit = sit;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (socket as any).to(mapId).emit('player:sit', { id: socket.id, sit });
         reply(true);
       }),
     );
