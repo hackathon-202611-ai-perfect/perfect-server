@@ -1,4 +1,4 @@
-# 빌드 전: cp -r ../shared ./shared  (또는 shared repo를 clone)
+# 빌드 전: git submodule update --init
 services:
   server:
     build: .
@@ -6,9 +6,9 @@ services:
       - "3001:3001"
     environment:
       - PORT=3001
-      - DATA_FILE=/workspace/server/data/maps.json
+      - DATA_FILE=/app/data/maps.json
     volumes:
-      - server-data:/workspace/server/data
+      - server-data:/app/data
     restart: unless-stopped
 
 volumes:
