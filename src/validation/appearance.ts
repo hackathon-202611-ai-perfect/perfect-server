@@ -13,8 +13,8 @@ import {
 } from '@office/shared';
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
-const HAIR_STYLES: readonly HairStyle[] = ['short', 'long', 'bob', 'spiky', 'bald'];
-const ACCESSORIES: readonly Accessory[] = ['none', 'glasses', 'headset', 'cap'];
+const HAIR_STYLES: readonly HairStyle[] = ['short', 'long', 'bob', 'spiky', 'bald', 'twintail', 'afro', 'mohawk'];
+const ACCESSORIES: readonly Accessory[] = ['none', 'glasses', 'headset', 'cap', 'crown', 'bunny', 'halo', 'devil'];
 const DIRECTIONS: readonly Direction[] = ['down', 'left', 'right', 'up'];
 
 const hexOr = (v: unknown, fallback: string) => (typeof v === 'string' && HEX_RE.test(v) ? v : fallback);
@@ -31,6 +31,7 @@ export function sanitizeAppearance(input: unknown): Appearance {
     top: hexOr(a.top, d.top),
     bottom: hexOr(a.bottom, d.bottom),
     accessory: oneOf(a.accessory, ACCESSORIES, d.accessory),
+    shoeColor: hexOr(a.shoeColor, d.shoeColor ?? '#2a2433'),
   };
 }
 
