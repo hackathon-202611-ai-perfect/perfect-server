@@ -153,6 +153,9 @@ async function handleChangePassword(req: Request, res: Response): Promise<void> 
     const match = await bcrypt.compare(currentPassword, row.password_hash);
     if (!match) { res.status(401).json({ error: '현재 비밀번호가 올바르지 않습니다' }); return; }
 
+    const sameAsCurrent = await bcrypt.compare(newPassword, row.password_hash);
+    if (sameAsCurrent) { res.status(400).json({ error: '새 비밀번호는 현재 비밀번호와 달라야 합니다' }); return; }
+
     const hash = await bcrypt.hash(newPassword, SALT_ROUNDS);
     await pool.query('UPDATE members SET password_hash = $1 WHERE id = $2', [hash, req.member!.id]);
     res.json({ ok: true });
