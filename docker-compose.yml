@@ -1,0 +1,15 @@
+# 빌드 전: cp -r ../shared ./shared  (또는 shared repo를 clone)
+services:
+  server:
+    build: .
+    ports:
+      - "3001:3001"
+    environment:
+      - PORT=3001
+      - DATA_FILE=/workspace/server/data/maps.json
+    volumes:
+      - server-data:/workspace/server/data
+    restart: unless-stopped
+
+volumes:
+  server-data:
