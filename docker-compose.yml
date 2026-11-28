@@ -10,6 +10,12 @@ services:
     volumes:
       - server-data:/app/data
     restart: unless-stopped
+    networks:
+      - office
 
 volumes:
   server-data:
+
+networks:
+  office:
+    name: office-network
