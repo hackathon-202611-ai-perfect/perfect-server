@@ -68,6 +68,11 @@ export async function runMeetingChecks({ http, client, joinRoom }: Kit) {
       assert.ok(claims.video?.roomJoin, 'roomJoin grant');
       assert.ok(claims.video?.canPublish, 'canPublish grant');
       assert.ok(claims.video?.canSubscribe, 'canSubscribe grant');
+      const sources = (claims.video?.canPublishSources ?? []) as unknown as string[];
+      assert.ok(sources.includes('camera'), 'canPublishSources: camera');
+      assert.ok(sources.includes('microphone'), 'canPublishSources: microphone');
+      assert.ok(sources.includes('screen_share'), 'canPublishSources: screen_share');
+      assert.ok(sources.includes('screen_share_audio'), 'canPublishSources: screen_share_audio');
     }
     console.log('✓ zone=meeting 토큰 발급 및 TokenVerifier 검증');
   } finally {
