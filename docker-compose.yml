@@ -27,14 +27,14 @@ services:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
-    networks:
-      - office
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U office"]
       interval: 5s
       timeout: 3s
       retries: 5
     restart: unless-stopped
+    networks:
+      - office
 
 volumes:
   server-data:
