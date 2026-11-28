@@ -25,6 +25,7 @@ export async function createMeetingToken(room: string, identity: string, nicknam
     room,
     canPublish: true,
     canSubscribe: true,
+    canPublishData: true,
     canPublishSources: [TrackSource.CAMERA, TrackSource.MICROPHONE, TrackSource.SCREEN_SHARE, TrackSource.SCREEN_SHARE_AUDIO],
   });
 
