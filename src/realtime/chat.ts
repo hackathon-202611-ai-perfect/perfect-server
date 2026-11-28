@@ -38,7 +38,10 @@ function userIdFromHandshake(auth: unknown): number | null {
   const token = (auth as { token?: unknown } | null)?.token;
   if (typeof token !== 'string' || !token) return null;
   try {
-    return verifyToken(token).userId;
+    const payload = verifyToken(token);
+    // memberId 전용 토큰은 users 테이블에 없으므로 비로그인으로 처리
+    if (payload.memberId) return null;
+    return payload.userId;
   } catch {
     return null;
   }

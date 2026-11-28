@@ -8,6 +8,7 @@ services:
       - PORT=3001
       - DATA_FILE=/app/data/maps.json
       - DATABASE_URL=postgres://office:office@postgres:5432/office
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - LIVEKIT_URL=ws://localhost:7880
       - LIVEKIT_API_KEY=devkey
       - LIVEKIT_API_SECRET=secret

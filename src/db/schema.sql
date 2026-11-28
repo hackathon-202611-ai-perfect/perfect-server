@@ -22,12 +22,29 @@ CREATE INDEX IF NOT EXISTS idx_messages_map_id ON messages(map_id, created_at DE
 -- 업무지시 체크리스트 관련 테이블
 CREATE TABLE IF NOT EXISTS members (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  username VARCHAR(100) UNIQUE NOT NULL DEFAULT '',
   name VARCHAR(50) NOT NULL,
+  email VARCHAR(255) UNIQUE,
+  password_hash VARCHAR(255),
   role VARCHAR(50) NOT NULL DEFAULT '',
   team_id VARCHAR(50) NOT NULL DEFAULT '',
   desk_position JSONB,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- 기존 테이블에 컬럼 추가 (이미 있으면 무시)
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='members' AND column_name='username') THEN
+    ALTER TABLE members ADD COLUMN username VARCHAR(100) UNIQUE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='members' AND column_name='email') THEN
+    ALTER TABLE members ADD COLUMN email VARCHAR(255) UNIQUE;
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='members' AND column_name='password_hash') THEN
+    ALTER TABLE members ADD COLUMN password_hash VARCHAR(255);
+  END IF;
+END $$;
 
 CREATE TABLE IF NOT EXISTS instructions (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),

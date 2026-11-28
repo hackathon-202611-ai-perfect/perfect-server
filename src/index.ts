@@ -1,4 +1,5 @@
 // 서버 엔트리: 환경변수 PORT(기본 3001)로 서버를 띄우고 server/data/maps.json 에 저장합니다.
+import 'dotenv/config';
 import { fileURLToPath } from 'node:url';
 import { createApp } from './app.ts';
 import { DEFAULT_PORT } from './constants.ts';
