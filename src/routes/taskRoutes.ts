@@ -1,4 +1,4 @@
-// 업무지시 체크리스트 라우터: POST /api/instruct, POST /api/tasks/assign
+// 업무지시 체크리스트 라우터: /api/instruct, /api/tasks/*, /api/members
 import { Router, type Request, type Response } from 'express';
 import type { Server } from 'socket.io';
 import { pool } from '../db/client.ts';
@@ -13,6 +13,109 @@ function todayKST(): string {
     month: '2-digit',
     day: '2-digit',
   }).format(new Date()).replace(/\. /g, '-').replace('.', '');
+}
+
+// ── GET /api/members ───────────────────────────────────────
+
+async function handleGetMembers(_req: Request, res: Response): Promise<void> {
+  try {
+    const { rows } = await pool.query<{ id: string; name: string; role: string; team_id: string }>(
+      'SELECT id, name, role, team_id FROM members ORDER BY name',
+    );
+    const { rows: taskCounts } = await pool.query<{ assignee_id: string }>(
+      "SELECT assignee_id FROM tasks WHERE status != 'DONE'",
+    );
+    const countMap = new Map<string, number>();
+    for (const row of taskCounts) {
+      if (row.assignee_id) countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
+    }
+    const members: Member[] = rows.map((m) => ({
+      ...m,
+      desk_position: null,
+      currentTaskCount: countMap.get(m.id) ?? 0,
+    }));
+    res.json(members);
+  } catch (err) {
+    console.error('[taskRoutes] GET /api/members 오류:', err);
+    res.status(500).json({ error: '멤버 목록 조회 실패' });
+  }
+}
+
+// ── GET /api/tasks/my ──────────────────────────────────────
+
+async function handleGetMyTasks(req: Request, res: Response): Promise<void> {
+  const memberId = req.member!.id;
+  try {
+    const { rows } = await pool.query<SavedTask & { authorName: string | null }>(
+      `SELECT t.id, t.instruction_id, t.assignee_id, t.title, t.priority,
+              t.done_criteria, t.due, t.status, t.created_at,
+              m.name AS "authorName"
+       FROM tasks t
+       LEFT JOIN instructions i ON t.instruction_id = i.id
+       LEFT JOIN members m ON i.author_id = m.id::text
+       WHERE t.assignee_id = $1
+       ORDER BY t.created_at DESC`,
+      [memberId],
+    );
+    res.json(rows);
+  } catch (err) {
+    console.error('[taskRoutes] GET /api/tasks/my 오류:', err);
+    res.status(500).json({ error: '내 업무 목록 조회 실패' });
+  }
+}
+
+// ── PATCH /api/tasks/:id/status ────────────────────────────
+
+async function handleUpdateTaskStatus(req: Request, res: Response): Promise<void> {
+  const { id } = req.params;
+  const { status } = req.body as { status?: string };
+  const memberId = req.member!.id;
+
+  if (!['TODO', 'IN_PROGRESS', 'DONE'].includes(status ?? '')) {
+    res.status(400).json({ error: "status는 'TODO' | 'IN_PROGRESS' | 'DONE' 이어야 합니다" });
+    return;
+  }
+
+  try {
+    const { rows, rowCount } = await pool.query<SavedTask>(
+      `UPDATE tasks SET status = $1
+       WHERE id = $2 AND assignee_id = $3
+       RETURNING id, instruction_id, assignee_id, title, priority, done_criteria, due, status, created_at`,
+      [status, id, memberId],
+    );
+    if (rowCount === 0) {
+      res.status(404).json({ error: '태스크를 찾을 수 없거나 권한이 없습니다' });
+      return;
+    }
+    res.json(rows[0]);
+  } catch (err) {
+    console.error('[taskRoutes] PATCH /api/tasks/:id/status 오류:', err);
+    res.status(500).json({ error: '태스크 상태 변경 실패' });
+  }
+}
+
+// ── GET /api/tasks ─────────────────────────────────────────
+
+async function handleGetTasks(req: Request, res: Response): Promise<void> {
+  const { assigneeName } = req.query as { assigneeName?: string };
+  try {
+    let query: string;
+    let params: unknown[];
+    if (assigneeName) {
+      query = `SELECT t.id, t.instruction_id, t.assignee_id, t.title, t.priority, t.done_criteria, t.due, t.status, t.created_at
+               FROM tasks t JOIN members m ON t.assignee_id = m.id
+               WHERE m.name = $1 ORDER BY t.created_at DESC`;
+      params = [assigneeName];
+    } else {
+      query = 'SELECT id, instruction_id, assignee_id, title, priority, done_criteria, due, status, created_at FROM tasks ORDER BY created_at DESC';
+      params = [];
+    }
+    const { rows } = await pool.query<SavedTask>(query, params);
+    res.json(rows);
+  } catch (err) {
+    console.error('[taskRoutes] GET /api/tasks 오류:', err);
+    res.status(500).json({ error: '태스크 목록 조회 실패' });
+  }
 }
 
 // ── POST /api/instruct ─────────────────────────────────────
@@ -39,12 +142,9 @@ async function handleInstruct(req: Request, res: Response): Promise<void> {
     const { rows: taskCounts } = await pool.query<{ assignee_id: string }>(
       "SELECT assignee_id FROM tasks WHERE status != 'DONE'",
     );
-
     const countMap = new Map<string, number>();
     for (const row of taskCounts) {
-      if (row.assignee_id) {
-        countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
-      }
+      if (row.assignee_id) countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
     }
 
     const enrichedMembers: Member[] = members.map((m) => ({
@@ -82,8 +182,8 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
   }
 
   try {
-    const { rows: authorRows } = await pool.query<{ name: string; desk_position: unknown }>(
-      'SELECT name, desk_position FROM members WHERE id = $1',
+    const { rows: authorRows } = await pool.query<{ name: string }>(
+      'SELECT name FROM members WHERE id = $1',
       [authorId],
     );
     const author = authorRows[0] ?? null;
@@ -109,11 +209,11 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
       if (rows[0]) saved.push(rows[0]);
     }
 
-    const eventRows = saved.map((t) => [t.assignee_id, 'task_assigned', JSON.stringify({ task_id: t.id, instruction_id: instruction.id, assigned_by: authorId })]);
-    for (const [memberId, type, payload] of eventRows) {
+    for (const t of saved) {
+      if (!t.assignee_id) continue;
       await pool.query(
         'INSERT INTO events (member_id, type, payload) VALUES ($1, $2, $3)',
-        [memberId, type, payload],
+        [t.assignee_id, 'task_assigned', JSON.stringify({ task_id: t.id, instruction_id: instruction.id, assigned_by: authorId })],
       ).catch((err) => console.warn('[taskRoutes] events 기록 오류 (무시):', (err as Error).message));
     }
 
@@ -140,52 +240,6 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
     const message = err instanceof Error ? err.message : '알 수 없는 오류';
     console.error('[taskRoutes] POST /api/tasks/assign 오류:', err);
     res.status(500).json({ error: message });
-  }
-}
-
-// ── GET /api/members ───────────────────────────────────────
-
-async function handleGetMembers(_req: Request, res: Response): Promise<void> {
-  try {
-    const { rows } = await pool.query<{ id: string; name: string; role: string; team_id: string; desk_position: unknown }>(
-      'SELECT id, name, role, team_id, desk_position FROM members',
-    );
-    const { rows: taskCounts } = await pool.query<{ assignee_id: string }>(
-      "SELECT assignee_id FROM tasks WHERE status != 'DONE'",
-    );
-    const countMap = new Map<string, number>();
-    for (const row of taskCounts) {
-      if (row.assignee_id) countMap.set(row.assignee_id, (countMap.get(row.assignee_id) ?? 0) + 1);
-    }
-    const members: Member[] = rows.map((m) => ({ ...m, currentTaskCount: countMap.get(m.id) ?? 0 }));
-    res.json(members);
-  } catch (err) {
-    console.error('[taskRoutes] GET /api/members 오류:', err);
-    res.status(500).json({ error: '멤버 목록 조회 실패' });
-  }
-}
-
-// ── GET /api/tasks ─────────────────────────────────────────
-
-async function handleGetTasks(req: Request, res: Response): Promise<void> {
-  const { assigneeName } = req.query as { assigneeName?: string };
-  try {
-    let query: string;
-    let params: unknown[];
-    if (assigneeName) {
-      query = `SELECT t.id, t.instruction_id, t.assignee_id, t.title, t.priority, t.done_criteria, t.due, t.status, t.created_at
-               FROM tasks t JOIN members m ON t.assignee_id = m.id
-               WHERE m.name = $1 ORDER BY t.created_at DESC`;
-      params = [assigneeName];
-    } else {
-      query = 'SELECT id, instruction_id, assignee_id, title, priority, done_criteria, due, status, created_at FROM tasks ORDER BY created_at DESC';
-      params = [];
-    }
-    const { rows } = await pool.query<SavedTask>(query, params);
-    res.json(rows);
-  } catch (err) {
-    console.error('[taskRoutes] GET /api/tasks 오류:', err);
-    res.status(500).json({ error: '태스크 목록 조회 실패' });
   }
 }
 
@@ -221,6 +275,8 @@ async function handleRespondTask(req: Request, res: Response): Promise<void> {
 export function createTaskRouter(io: Server): Router {
   const router = Router();
   router.get('/members', requireMember, (req, res) => void handleGetMembers(req, res));
+  router.get('/tasks/my', requireMember, (req, res) => void handleGetMyTasks(req, res));
+  router.patch('/tasks/:id/status', requireMember, (req, res) => void handleUpdateTaskStatus(req, res));
   router.get('/tasks', requireMember, (req, res) => void handleGetTasks(req, res));
   router.post('/tasks/:id/respond', requireMember, (req, res) => void handleRespondTask(req, res));
   router.post('/instruct', requireMember, (req, res) => void handleInstruct(req, res));
