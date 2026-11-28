@@ -85,6 +85,24 @@ CREATE TABLE IF NOT EXISTS events (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE INDEX IF NOT EXISTS idx_events_member_time ON events(member_id, created_at);
+
+CREATE TABLE IF NOT EXISTS daily_reports (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  member_id UUID NOT NULL REFERENCES members(id),
+  report_date DATE NOT NULL,
+  lines JSONB NOT NULL DEFAULT '{}',
+  completed JSONB NOT NULL DEFAULT '[]',
+  in_progress JSONB NOT NULL DEFAULT '[]',
+  tomorrow JSONB NOT NULL DEFAULT '[]',
+  stats JSONB NOT NULL DEFAULT '{}',
+  generated_by VARCHAR(10) NOT NULL DEFAULT 'rule',
+  model VARCHAR(50),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(member_id, report_date)
+);
+
 -- 재화·퀘스트·인벤토리: 클라이언트 UUID 기반
 CREATE TABLE IF NOT EXISTS player_wallets (
   client_id VARCHAR(64) PRIMARY KEY,

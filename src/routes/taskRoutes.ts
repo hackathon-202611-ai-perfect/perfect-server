@@ -4,6 +4,7 @@ import type { Server } from 'socket.io';
 import { pool } from '../db/client.ts';
 import { requireMember } from '../auth/middleware.ts';
 import { decomposeInstruction } from '../services/claudeInstructService.ts';
+import { logEvent } from '../store/eventStore.ts';
 import type { AssignResult, AssignRequest, InstructRequest, Member, SavedTask, TaskDraft } from '../types/task.ts';
 
 function todayKST(): string {
@@ -77,6 +78,12 @@ async function handleUpdateTaskStatus(req: Request, res: Response): Promise<void
   }
 
   try {
+    const { rows: oldRows } = await pool.query<{ status: string }>(
+      'SELECT status FROM tasks WHERE id = $1 AND assignee_id = $2',
+      [id, memberId],
+    );
+    const oldStatus = oldRows[0]?.status ?? null;
+
     const { rows, rowCount } = await pool.query<SavedTask>(
       `UPDATE tasks SET status = $1
        WHERE id = $2 AND assignee_id = $3
@@ -87,6 +94,7 @@ async function handleUpdateTaskStatus(req: Request, res: Response): Promise<void
       res.status(404).json({ error: '태스크를 찾을 수 없거나 권한이 없습니다' });
       return;
     }
+    await logEvent(memberId, 'task_status_changed', { task_id: id, from: oldStatus, to: status });
     res.json(rows[0]);
   } catch (err) {
     console.error('[taskRoutes] PATCH /api/tasks/:id/status 오류:', err);
@@ -213,10 +221,7 @@ async function handleAssign(req: Request, res: Response, io: Server): Promise<vo
 
     for (const t of saved) {
       if (!t.assignee_id) continue;
-      await pool.query(
-        'INSERT INTO events (member_id, type, payload) VALUES ($1, $2, $3)',
-        [t.assignee_id, 'task_assigned', JSON.stringify({ task_id: t.id, instruction_id: instruction.id, assigned_by: authorId })],
-      ).catch((err) => console.warn('[taskRoutes] events 기록 오류 (무시):', (err as Error).message));
+      await logEvent(t.assignee_id, 'task_assigned', { task_id: t.id, instruction_id: instruction.id, assigned_by: authorId });
     }
 
     const assigneeIds = [...new Set(saved.map((t) => t.assignee_id).filter(Boolean))];
@@ -260,11 +265,7 @@ async function handleRespondTask(req: Request, res: Response): Promise<void> {
       [response === 'ACCEPTED' ? 'IN_PROGRESS' : 'TODO', id],
     );
     if (rowCount === 0) { res.status(404).json({ error: '태스크를 찾을 수 없거나 이미 처리됐습니다' }); return; }
-    if (reason) {
-      await pool.query('INSERT INTO events (member_id, type, payload) VALUES ($1, $2, $3)', [
-        req.member!.id, 'task_responded', JSON.stringify({ task_id: id, response, reason }),
-      ]).catch((e) => console.warn('[taskRoutes] events 기록 오류 (무시):', (e as Error).message));
-    }
+    await logEvent(req.member!.id, 'task_responded', { task_id: id, response, reason: reason ?? null });
     res.json({ ok: true });
   } catch (err) {
     console.error('[taskRoutes] POST /api/tasks/:id/respond 오류:', err);
