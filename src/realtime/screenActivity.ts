@@ -1,14 +1,13 @@
-// 화면 활동 감지: screen:frame 수신 → Claude Vision 분석 → player:activity 브로드캐스트
+// 화면 공유 썸네일: screen:frame 수신 → player:screen 릴레이
 import type { Socket } from 'socket.io';
 import type { ClientToServerEvents, PlayerState, ScreenFramePayload, ServerToClientEvents } from '@office/shared';
-import { analyzeScreen } from '../services/screenAnalysisService.ts';
 
 type OfficeSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
-const ANALYSIS_INTERVAL_MS = 10_000;
-const MAX_FRAME_LENGTH = 1_398_102; // ~1MB base64
+const RELAY_INTERVAL_MS = 3_000;
+const MAX_FRAME_LENGTH = 1_400_000; // ~1MB base64
 
-const lastAnalysis = new Map<string, number>();
+const lastRelay = new Map<string, number>();
 
 export function registerScreenActivity(
   socket: OfficeSocket,
@@ -24,31 +23,36 @@ export function registerScreenActivity(
       if (payload.frame.length > MAX_FRAME_LENGTH) return;
 
       const now = Date.now();
-      const last = lastAnalysis.get(socket.id) ?? 0;
-      if (now - last < ANALYSIS_INTERVAL_MS) return;
-      lastAnalysis.set(socket.id, now);
+      const last = lastRelay.get(socket.id) ?? 0;
+      if (now - last < RELAY_INTERVAL_MS) return;
+      lastRelay.set(socket.id, now);
 
-      void analyzeScreen(payload.frame).then((label) => {
-        const current = getContext();
-        if (!current || !current.player.sit) return;
-        const activity = label ? { label, detectedAt: new Date().toISOString() } : null;
-        current.player.activity = activity ?? undefined;
-        socket.to(current.mapId).emit('player:activity', { id: socket.id, activity });
-      });
+      ctx.player.screenFrame = payload.frame;
+      socket.to(ctx.mapId).emit('player:screen', { id: socket.id, frame: payload.frame });
     } catch (err) {
       console.warn('[screenActivity] screen:frame 처리 오류:', err);
     }
   });
+
+  socket.on('screen:stop', () => {
+    try {
+      const ctx = getContext();
+      if (!ctx) return;
+      clearPlayerScreen(socket, ctx.mapId, ctx.player);
+    } catch (err) {
+      console.warn('[screenActivity] screen:stop 처리 오류:', err);
+    }
+  });
 }
 
-export function clearPlayerActivity(
+export function clearPlayerScreen(
   socket: OfficeSocket,
   mapId: string,
   player: PlayerState,
 ) {
-  lastAnalysis.delete(socket.id);
-  if (player.activity) {
-    player.activity = undefined;
-    socket.to(mapId).emit('player:activity', { id: socket.id, activity: null });
+  lastRelay.delete(socket.id);
+  if (player.screenFrame) {
+    player.screenFrame = undefined;
+    socket.to(mapId).emit('player:screen', { id: socket.id, frame: null });
   }
 }
