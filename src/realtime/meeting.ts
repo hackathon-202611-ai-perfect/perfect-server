@@ -1,10 +1,14 @@
 // 회의실 LiveKit 토큰 발급 핸들러: meeting:token 이벤트를 처리합니다.
 // zone=meeting 인 소켓에만 토큰을 발급합니다. chat.ts 패턴을 따릅니다.
 import type { Socket } from 'socket.io';
-import { meetingRoomName, type ClientToServerEvents, type MeetingTokenAck, type ServerToClientEvents } from '@office/shared';
+import type { ClientToServerEvents, ServerToClientEvents } from '@office/shared';
 import { MEETING_TOKEN_RATE_LIMIT_MS } from '../constants.ts';
 import { livekitEnabled } from '../livekit/config.ts';
 import { createMeetingToken } from '../livekit/token.ts';
+
+// shared 계약 추가 전 임시 로컬 정의
+const meetingRoomName = (mapId: string) => `office-meeting-${mapId}`;
+type MeetingTokenAck = { ok: true; url: string; token: string; room: string; identity: string } | { ok: false; error: string };
 
 type MeetingSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
