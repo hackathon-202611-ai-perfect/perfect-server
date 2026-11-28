@@ -1,0 +1,11 @@
+node_modules
+data
+.git
+.claude
+.github
+docs
+.env
+.env.local
+CLAUDE.md
+CONTRIBUTING.md
+README.md
