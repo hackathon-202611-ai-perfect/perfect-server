@@ -9,6 +9,7 @@ import { JSON_BODY_LIMIT } from './constants.ts';
 import { initDB } from './db/init.ts';
 import { registerRooms, type OfficeServer } from './realtime/rooms.ts';
 import { createAuthRouter } from './routes/auth.ts';
+import { createMemberAuthRouter } from './routes/memberAuth.ts';
 import { createTaskRouter } from './routes/taskRoutes.ts';
 import { createMapsRouter } from './routes/maps.ts';
 import { createMessagesRouter } from './routes/messages.ts';
@@ -40,6 +41,7 @@ export async function createApp({ port, dataFile }: AppOptions): Promise<Running
   app.use(express.json({ limit: JSON_BODY_LIMIT }));
   app.get('/api/health', (_req, res) => void res.json({ ok: true }));
   app.use('/api/auth', createAuthRouter());
+  app.use('/api/auth/member', createMemberAuthRouter());
   app.use('/api/maps', createMapsRouter(store, rooms));
   app.use('/api/maps', createMessagesRouter(store));
   app.use('/api', createTaskRouter(io));
